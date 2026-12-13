@@ -1,7 +1,9 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const rawSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+// Normalize in case a Data API URL ending in /rest/v1/ was pasted
+const supabaseUrl = rawSupabaseUrl?.replace(/\/rest\/v1\/?$/i, "").replace(/\/+$/, "");
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
 
 let cachedClient: SupabaseClient | null = null;
 
