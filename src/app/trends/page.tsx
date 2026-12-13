@@ -18,7 +18,7 @@ import {
   getScheduledBpDoseCount,
   toLocalDayKey,
 } from "@/lib/analytics";
-import { formatSteps, formatTimeShort, mlToOz } from "@/lib/healthStatus";
+import { formatSteps, formatTimeShort, mlToLiters } from "@/lib/healthStatus";
 import { useLumenStore } from "@/lib/store";
 
 const PRESET_DAYS = [7, 14, 30];
@@ -94,14 +94,11 @@ export default function TrendsPage() {
       avgBp: avgSys != null && avgDia != null ? `${avgSys}/${avgDia}` : "—",
       peakBp: maxSys != null && maxDia != null ? `${maxSys}/${maxDia}` : "—",
       adherence: adherencePct != null ? `${adherencePct}%` : `${totalBpMedsTaken} doses`,
-      avgWater:
-        profile.volumeUnit === "oz"
-          ? `${mlToOz(totalWaterMl / denom)} oz`
-          : `${Math.round(totalWaterMl / denom)} ml`,
+      avgWater: `${mlToLiters(totalWaterMl / denom)} L`,
       avgSteps: formatSteps(totalSteps / denom),
       avgSleep: `${(totalSleepHrs / denom).toFixed(1)}h`,
     };
-  }, [dailyData, bpReadings, scheduledBpTarget, profile.volumeUnit]);
+  }, [dailyData, bpReadings, scheduledBpTarget]);
 
   if (!ready) {
     return (
@@ -257,11 +254,7 @@ export default function TrendsPage() {
       {/* BP Meds + Water */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <MedAdherenceChart data={dailyData} scheduledTarget={scheduledBpTarget} />
-        <WaterBarChart
-          data={dailyData}
-          unit={profile.volumeUnit}
-          goalMl={profile.waterGoalMl}
-        />
+        <WaterBarChart data={dailyData} goalMl={profile.waterGoalMl} />
       </div>
 
       {/* Steps + Sleep */}

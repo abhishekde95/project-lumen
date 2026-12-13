@@ -18,7 +18,7 @@ A fast, mobile-first **postpartum blood pressure, BP medication, hydration, dail
 - **1-Tap Quick Actions:**
   - **Blood Pressure:** Numeric Systolic / Diastolic / Pulse entry with live category preview, arm/posture toggle, and an optional **5-minute seated rest timer**.
   - **BP Medications & Daily Meds:** Pre-configured with **Labetalol 200 mg**, **Nifedipine XL 30 mg**, **Ibuprofen 600 mg**, and **Prenatal + Iron** (toggleable & customizable in Settings), plus 1-tap dose buttons and a Custom/PRN drawer.
-  - **Water Intake:** 1-tap `oz` or `ml` presets (`8/12/16/24 oz` or `250/350/500/750 ml`) + custom drawer.
+  - **Water Intake:** 1-tap Litre presets (`+0.25 L`, `+0.5 L`, `+0.75 L`, `+1 L`) + custom drawer.
   - **Daily Steps & Sleep:** 1-tap step presets (`+500`, `+1k`, `+2k`, `+3k`) + exact step count input, alongside a live Sleep Start/Stop timer (with Cancel safety) and sleep quality tags (`Restful`, `Broken`, `Nap`).
   - **Postpartum Vitals (First-Class Cards):**
     - **Pain Level (0–10)** with optional site tags (`Incision`, `Cramping`, `Perineal`, `Headache`, `Back / Shoulders`, `Breast`)
@@ -47,7 +47,7 @@ Visualize any rolling window (**7d**, **14d**, **30d**, or custom **1–90 days*
 ### 4. Settings & Sync (`/settings`)
 - **AMOLED Dark / Light Background** per-device toggle.
 - **Medication Schedule Manager:** Enable, disable, add, or remove BP medications and daily supplements.
-- **Units & Daily Targets:** Customize delivery date, `oz`/`ml`, `lbs`/`kg`, hydration/step/sleep targets, and BP check times.
+- **Units & Daily Targets:** Customize delivery date, weight unit (`lbs`/`kg`), hydration (L) / step / sleep targets, and BP check times.
 - **Private Supabase Cloud Sync:** Works offline in **Local Device Mode** out of the box, or syncs in real time across phones via Supabase Realtime with strict authenticated email allowlist RLS.
 
 ---

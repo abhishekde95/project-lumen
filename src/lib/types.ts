@@ -11,7 +11,7 @@ export type HealthEventType =
   | "symptom"
   | "note";
 
-export type VolumeUnit = "oz" | "ml";
+export type VolumeUnit = "L";
 export type WeightUnit = "lbs" | "kg";
 export type ThemeMode = "dark" | "light";
 

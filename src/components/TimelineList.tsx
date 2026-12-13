@@ -28,9 +28,9 @@ import {
   formatWeight,
   kgToLbs,
   lbsToKg,
-  mlToOz,
+  litersToMl,
+  mlToLiters,
   MOOD_LABELS,
-  ozToMl,
   toLocalDatetimeInput,
 } from "@/lib/healthStatus";
 import { useLumenStore } from "@/lib/store";
@@ -148,11 +148,7 @@ export function TimelineList({ events }: Props) {
     setEditPulse(ev.pulse != null ? String(ev.pulse) : "");
     setEditMedName(ev.medName ?? "");
     setEditMedDose(ev.medDose ?? "");
-    setEditAmount(
-      ev.amountMl
-        ? String(profile.volumeUnit === "oz" ? mlToOz(ev.amountMl) : Math.round(ev.amountMl))
-        : ""
-    );
+    setEditAmount(ev.amountMl ? String(mlToLiters(ev.amountMl)) : "");
     setEditSteps(ev.steps != null ? String(ev.steps) : "");
     setEditSleepQ(ev.sleepQuality ?? "restful");
     setEditPain(ev.painScore != null ? String(ev.painScore) : "");
@@ -191,7 +187,7 @@ export function TimelineList({ events }: Props) {
     } else if (ev.eventType === "water") {
       const val = Number(editAmount);
       if (val > 0) {
-        patch.amountMl = profile.volumeUnit === "oz" ? ozToMl(val) : Math.round(val);
+        patch.amountMl = litersToMl(val);
       }
     } else if (ev.eventType === "walk") {
       const s = Math.round(Number(editSteps));
@@ -425,9 +421,11 @@ export function TimelineList({ events }: Props) {
                 {ev.eventType === "water" && (
                   <input
                     type="number"
+                    step="0.05"
+                    min="0.05"
                     value={editAmount}
                     onChange={(e) => setEditAmount(e.target.value)}
-                    placeholder={`Amount (${profile.volumeUnit})`}
+                    placeholder="Amount (L)"
                     className="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
                   />
                 )}

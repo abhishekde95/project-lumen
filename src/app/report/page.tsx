@@ -19,7 +19,7 @@ import {
   formatVolume,
   formatWeight,
   getPostpartumDay,
-  mlToOz,
+  mlToLiters,
   MOOD_LABELS,
 } from "@/lib/healthStatus";
 import { useLumenStore } from "@/lib/store";
@@ -151,10 +151,7 @@ export default function CheckupReportPage() {
       severeCount,
       bpMedsTaken,
       adherencePct,
-      avgWater:
-        profile.volumeUnit === "oz"
-          ? `${mlToOz(avgWaterMl)} oz/day`
-          : `${Math.round(avgWaterMl)} ml/day`,
+      avgWater: `${mlToLiters(avgWaterMl)} L/day`,
       avgSteps,
       avgSleepHrs,
       avgPain,

@@ -18,7 +18,6 @@ import type {
   MedicationScheduleItem,
   SleepQuality,
   ThemeMode,
-  VolumeUnit,
   WeightUnit,
 } from "./types";
 
@@ -73,9 +72,9 @@ const DEFAULT_PROFILE: HealthProfile = {
   id: "",
   name: "Postpartum Recovery",
   deliveryDate: defaultDeliveryDate(),
-  volumeUnit: "oz",
+  volumeUnit: "L",
   weightUnit: "lbs",
-  waterGoalMl: 2957, // ~100 oz
+  waterGoalMl: 3000, // 3.0 L
   stepGoal: 5000,
   sleepGoalHours: 7,
   bpCheckTimes: ["08:00", "20:00"],
@@ -335,7 +334,7 @@ function generateDemoEvents(profileId: string): HealthEvent[] {
         eventType: "water",
         startedAt: at.toISOString(),
         endedAt: at.toISOString(),
-        amountMl: idx % 2 === 0 ? 473 : 355,
+        amountMl: idx % 2 === 0 ? 500 : 350,
         loggedBy: "Mom",
         source: "app",
       });
@@ -532,6 +531,7 @@ export function LumenProvider({ children }: { children: React.ReactNode }) {
           ...DEFAULT_PROFILE,
           ...parsed,
           id: validId,
+          volumeUnit: "L",
           stepGoal,
           medications:
             Array.isArray(parsed.medications) && parsed.medications.length > 0
@@ -856,10 +856,7 @@ export function LumenProvider({ children }: { children: React.ReactNode }) {
                 typeof profileRow.delivery_date === "string"
                   ? profileRow.delivery_date
                   : prev.deliveryDate,
-              volumeUnit:
-                profileRow.volume_unit === "ml" || profileRow.volume_unit === "oz"
-                  ? (profileRow.volume_unit as VolumeUnit)
-                  : prev.volumeUnit,
+              volumeUnit: "L",
               weightUnit:
                 profileRow.weight_unit === "kg" || profileRow.weight_unit === "lbs"
                   ? (profileRow.weight_unit as WeightUnit)

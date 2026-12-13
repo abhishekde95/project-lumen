@@ -22,13 +22,12 @@ import {
   formatSlotTime,
   formatVolume,
   formatWeight,
-  mlToOz,
-  ozToMl,
+  litersToMl,
+  mlToLiters,
 } from "@/lib/healthStatus";
 import { useLumenStore } from "@/lib/store";
 import type {
   MedicationScheduleItem,
-  VolumeUnit,
   WeightUnit,
 } from "@/lib/types";
 
@@ -192,8 +191,7 @@ export default function SettingsPage() {
     URL.revokeObjectURL(url);
   };
 
-  const waterGoalDisplay =
-    profile.volumeUnit === "oz" ? Math.round(mlToOz(profile.waterGoalMl)) : profile.waterGoalMl;
+  const waterGoalDisplay = mlToLiters(profile.waterGoalMl);
 
   return (
     <div className="space-y-5">
@@ -646,15 +644,17 @@ export default function SettingsPage() {
           </label>
 
           <label className="text-xs text-slate-600 dark:text-slate-400">
-            Daily Water Goal ({profile.volumeUnit})
+            Daily Water Goal (L)
             <input
               type="number"
-              min={1}
+              step="0.25"
+              min="0.5"
+              max="10"
               value={waterGoalDisplay}
               onChange={(e) => {
                 const val = Number(e.target.value) || 0;
-                const ml = profile.volumeUnit === "oz" ? ozToMl(val) : Math.round(val);
-                updateProfile({ waterGoalMl: Math.max(250, ml) });
+                const ml = litersToMl(val);
+                updateProfile({ waterGoalMl: Math.max(500, ml) });
                 setSavedNotice(true);
               }}
               className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
@@ -708,20 +708,6 @@ export default function SettingsPage() {
             />
           </label>
 
-          <label className="text-xs text-slate-600 dark:text-slate-400">
-            Water Unit
-            <select
-              value={profile.volumeUnit}
-              onChange={(e) => {
-                updateProfile({ volumeUnit: e.target.value as VolumeUnit });
-                setSavedNotice(true);
-              }}
-              className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-            >
-              <option value="oz">Ounces (oz)</option>
-              <option value="ml">Milliliters (ml)</option>
-            </select>
-          </label>
           <label className="text-xs text-slate-600 dark:text-slate-400">
             Weight Unit
             <select

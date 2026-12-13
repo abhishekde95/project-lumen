@@ -8,7 +8,6 @@ import type {
   WeightUnit,
 } from "./types";
 
-const ML_PER_OZ = 29.5735;
 const LB_PER_KG = 2.20462;
 
 export const PREECLAMPSIA_WARNING_SYMPTOMS = [
@@ -56,17 +55,17 @@ export const MOOD_TAGS = [
 
 // --- Unit conversions & formatting ---
 
-export function mlToOz(ml: number): number {
-  return Math.round((ml / ML_PER_OZ) * 10) / 10;
+export function mlToLiters(ml: number): number {
+  return Math.round((ml / 1000) * 100) / 100;
 }
 
-export function ozToMl(oz: number): number {
-  return Math.round(oz * ML_PER_OZ);
+export function litersToMl(liters: number): number {
+  return Math.round(liters * 1000);
 }
 
-export function formatVolume(ml: number | undefined, unit: VolumeUnit): string {
-  if (!ml || ml <= 0) return `0 ${unit}`;
-  return unit === "oz" ? `${mlToOz(ml)} oz` : `${Math.round(ml)} ml`;
+export function formatVolume(ml: number | undefined, _unit?: VolumeUnit): string {
+  if (!ml || ml <= 0) return "0 L";
+  return `${mlToLiters(ml)} L`;
 }
 
 export function formatSteps(steps: number | undefined): string {

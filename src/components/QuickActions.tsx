@@ -27,9 +27,9 @@ import {
   formatSteps,
   formatTimeShort,
   lbsToKg,
+  litersToMl,
   MOOD_LABELS,
   MOOD_TAGS,
-  ozToMl,
   PAIN_SITES,
   PREECLAMPSIA_WARNING_SYMPTOMS,
   RECOVERY_CHECKIN_CHIPS,
@@ -100,7 +100,7 @@ export function QuickActions({ status, nowMs, onToast }: Props) {
 
   // Water custom drawer
   const [waterOpen, setWaterOpen] = useState(false);
-  const [waterCustom, setWaterCustom] = useState(profile.volumeUnit === "oz" ? "16" : "500");
+  const [waterCustom, setWaterCustom] = useState("0.5");
   const [waterTime, setWaterTime] = useState(() => toLocalDatetimeInput(Date.now()));
 
   // Steps input
@@ -131,7 +131,7 @@ export function QuickActions({ status, nowMs, onToast }: Props) {
   const [pastMedName, setPastMedName] = useState("Labetalol");
   const [pastMedDose, setPastMedDose] = useState("200 mg");
   const [pastMedIsBp, setPastMedIsBp] = useState(true);
-  const [pastWater, setPastWater] = useState(profile.volumeUnit === "oz" ? "16" : "500");
+  const [pastWater, setPastWater] = useState("0.5");
   const [pastSteps, setPastSteps] = useState("1500");
   const [pastSleepQuality, setPastSleepQuality] = useState<SleepQuality>("restful");
   const [pastPain, setPastPain] = useState("3");
@@ -211,14 +211,14 @@ export function QuickActions({ status, nowMs, onToast }: Props) {
     setMedDrawerOpen(false);
   };
 
-  const waterPresets = profile.volumeUnit === "oz" ? [8, 12, 16, 24] : [250, 350, 500, 750];
+  const waterPresets = [0.25, 0.5, 0.75, 1];
 
-  const handleQuickWater = (val: number, useDrawerTime: boolean) => {
-    const ml = profile.volumeUnit === "oz" ? ozToMl(val) : Math.round(val);
+  const handleQuickWater = (liters: number, useDrawerTime: boolean) => {
+    const ml = litersToMl(liters);
     const atIso = useDrawerTime && waterTime ? new Date(waterTime).toISOString() : undefined;
     logWater(ml, atIso);
     setWaterOpen(false);
-    onToast(`Logged ${val} ${profile.volumeUnit} water`);
+    onToast(`Logged ${liters} L water`);
   };
 
   const handleStepsSubmit = (e: React.FormEvent) => {
@@ -291,7 +291,7 @@ export function QuickActions({ status, nowMs, onToast }: Props) {
     } else if (pastType === "water") {
       const val = Number(pastWater);
       if (!(val > 0)) return;
-      const ml = profile.volumeUnit === "oz" ? ozToMl(val) : Math.round(val);
+      const ml = litersToMl(val);
       addPastEvent({
         eventType: "water",
         startedAt: startIso,
@@ -689,7 +689,7 @@ export function QuickActions({ status, nowMs, onToast }: Props) {
               onClick={() => handleQuickWater(amt, false)}
               className="rounded-xl bg-sky-100 py-3 text-xs font-semibold text-sky-900 ring-1 ring-sky-400/50 active:scale-95 dark:bg-sky-500/15 dark:text-sky-200 dark:ring-sky-400/35 sm:text-sm"
             >
-              +{amt} {profile.volumeUnit}
+              +{amt} L
             </button>
           ))}
           <button
@@ -724,11 +724,11 @@ export function QuickActions({ status, nowMs, onToast }: Props) {
             <div className="flex gap-2">
               <input
                 type="number"
-                step="1"
-                min="1"
+                step="0.05"
+                min="0.05"
                 value={waterCustom}
                 onChange={(e) => setWaterCustom(e.target.value)}
-                placeholder={`Amount (${profile.volumeUnit})`}
+                placeholder="Amount (L, e.g. 0.5)"
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
               />
               <button
@@ -1277,11 +1277,12 @@ export function QuickActions({ status, nowMs, onToast }: Props) {
           {pastType === "water" && (
             <input
               type="number"
-              min="1"
+              step="0.05"
+              min="0.05"
               required
               value={pastWater}
               onChange={(e) => setPastWater(e.target.value)}
-              placeholder={`Water (${profile.volumeUnit})`}
+              placeholder="Water (L, e.g. 0.5)"
               className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
             />
           )}

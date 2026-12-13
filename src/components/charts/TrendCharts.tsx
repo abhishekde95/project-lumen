@@ -17,14 +17,13 @@ import {
   bpCategoryMeta,
   formatSteps,
   kgToLbs,
-  mlToOz,
+  mlToLiters,
 } from "@/lib/healthStatus";
 import { useLumenStore } from "@/lib/store";
 import type {
   BpReadingPoint,
   DailyHealthTrendPoint,
   RhythmDayRow,
-  VolumeUnit,
   WeightUnit,
 } from "@/lib/types";
 
@@ -203,28 +202,26 @@ export function MedAdherenceChart({
 
 export function WaterBarChart({
   data,
-  unit,
   goalMl,
 }: {
   data: DailyHealthTrendPoint[];
-  unit: VolumeUnit;
   goalMl: number;
 }) {
   const colors = useChartColors();
-  const goalDisplay = unit === "oz" ? mlToOz(goalMl) : Math.round(goalMl);
+  const goalDisplay = mlToLiters(goalMl);
   const chartData = data.map((d) => ({
     ...d,
-    waterDisplay: unit === "oz" ? mlToOz(d.waterMl) : d.waterMl,
+    waterDisplay: mlToLiters(d.waterMl),
   }));
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white px-3 py-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none sm:p-4">
       <div className="mb-3 flex items-center justify-between">
         <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-          Water Intake ({unit})
+          Water Intake (L)
         </h3>
         <span className="text-[11px] text-slate-500 dark:text-slate-400">
-          Goal: {goalDisplay} {unit}/day
+          Goal: {goalDisplay} L/day
         </span>
       </div>
       <div className="h-56 w-full sm:h-60">
@@ -243,7 +240,7 @@ export function WaterBarChart({
             />
             <Bar
               dataKey="waterDisplay"
-              name={`Water (${unit})`}
+              name="Water (L)"
               fill="#0ea5e9"
               radius={[4, 4, 0, 0]}
             />
