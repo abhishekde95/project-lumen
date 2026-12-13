@@ -20,7 +20,6 @@ import {
 } from "lucide-react";
 import {
   formatSlotTime,
-  formatTemp,
   formatVolume,
   formatWeight,
   mlToOz,
@@ -28,9 +27,7 @@ import {
 } from "@/lib/healthStatus";
 import { useLumenStore } from "@/lib/store";
 import type {
-  DistanceUnit,
   MedicationScheduleItem,
-  TempUnit,
   VolumeUnit,
   WeightUnit,
 } from "@/lib/types";
@@ -158,8 +155,8 @@ export default function SettingsPage() {
       "med_dose",
       "is_bp_med",
       "water",
+      "steps",
       "pain_score",
-      "temperature",
       "weight",
       "bleeding_flow",
       "mood_score",
@@ -169,7 +166,7 @@ export default function SettingsPage() {
     const rows = events.map((e) => [
       e.startedAt,
       e.endedAt ?? "",
-      e.eventType,
+      e.eventType === "walk" ? "steps" : e.eventType,
       e.systolic ?? "",
       e.diastolic ?? "",
       e.pulse ?? "",
@@ -177,8 +174,8 @@ export default function SettingsPage() {
       JSON.stringify(e.medDose ?? ""),
       e.isBpMed != null ? String(e.isBpMed) : "",
       e.amountMl ? formatVolume(e.amountMl, profile.volumeUnit) : "",
+      e.steps ?? "",
       e.painScore ?? "",
-      e.tempC != null ? formatTemp(e.tempC, profile.tempUnit) : "",
       e.weightKg != null ? formatWeight(e.weightKg, profile.weightUnit) : "",
       e.bleedingFlow ?? "",
       e.moodScore ?? "",
@@ -664,14 +661,15 @@ export default function SettingsPage() {
             />
           </label>
           <label className="text-xs text-slate-600 dark:text-slate-400">
-            Daily Walk Goal (minutes)
+            Daily Step Goal (steps)
             <input
               type="number"
-              min={5}
-              max={180}
-              value={profile.walkGoalMins}
+              step={500}
+              min={500}
+              max={50000}
+              value={profile.stepGoal}
               onChange={(e) => {
-                updateProfile({ walkGoalMins: Number(e.target.value) || 20 });
+                updateProfile({ stepGoal: Number(e.target.value) || 5000 });
                 setSavedNotice(true);
               }}
               className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
@@ -722,35 +720,6 @@ export default function SettingsPage() {
             >
               <option value="oz">Ounces (oz)</option>
               <option value="ml">Milliliters (ml)</option>
-            </select>
-          </label>
-          <label className="text-xs text-slate-600 dark:text-slate-400">
-            Walk Distance Unit
-            <select
-              value={profile.distanceUnit}
-              onChange={(e) => {
-                updateProfile({ distanceUnit: e.target.value as DistanceUnit });
-                setSavedNotice(true);
-              }}
-              className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-            >
-              <option value="mi">Miles (mi)</option>
-              <option value="km">Kilometers (km)</option>
-            </select>
-          </label>
-
-          <label className="text-xs text-slate-600 dark:text-slate-400">
-            Temperature Unit
-            <select
-              value={profile.tempUnit}
-              onChange={(e) => {
-                updateProfile({ tempUnit: e.target.value as TempUnit });
-                setSavedNotice(true);
-              }}
-              className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-            >
-              <option value="F">Fahrenheit (°F)</option>
-              <option value="C">Celsius (°C)</option>
             </select>
           </label>
           <label className="text-xs text-slate-600 dark:text-slate-400">

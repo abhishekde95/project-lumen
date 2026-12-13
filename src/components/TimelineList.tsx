@@ -14,27 +14,20 @@ import {
   Scale,
   Smile,
   StickyNote,
-  Thermometer,
   Trash2,
 } from "lucide-react";
 import {
   bleedingFlowLabel,
   bpCategoryMeta,
-  cToF,
   classifyBp,
   diffMinutes,
-  fToC,
-  formatDistance,
   formatDuration,
-  formatTemp,
+  formatSteps,
   formatTimeShort,
   formatVolume,
   formatWeight,
-  isFeverTemp,
   kgToLbs,
-  kmToMi,
   lbsToKg,
-  miToKm,
   mlToOz,
   MOOD_LABELS,
   ozToMl,
@@ -83,12 +76,6 @@ function EventIcon({ ev }: { ev: HealthEvent }) {
       return (
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
           <Activity className="h-4 w-4" />
-        </div>
-      );
-    case "temp":
-      return (
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300">
-          <Thermometer className="h-4 w-4" />
         </div>
       );
     case "weight":
@@ -142,11 +129,10 @@ export function TimelineList({ events }: Props) {
   const [editMedName, setEditMedName] = useState("");
   const [editMedDose, setEditMedDose] = useState("");
   const [editAmount, setEditAmount] = useState("");
-  const [editDist, setEditDist] = useState("");
+  const [editSteps, setEditSteps] = useState("");
   const [editSleepQ, setEditSleepQ] = useState<SleepQuality>("restful");
   const [editPain, setEditPain] = useState("");
   const [editPainSite, setEditPainSite] = useState("");
-  const [editTemp, setEditTemp] = useState("");
   const [editWeight, setEditWeight] = useState("");
   const [editBleeding, setEditBleeding] = useState<BleedingFlow>("light");
   const [editClots, setEditClots] = useState(false);
@@ -167,19 +153,10 @@ export function TimelineList({ events }: Props) {
         ? String(profile.volumeUnit === "oz" ? mlToOz(ev.amountMl) : Math.round(ev.amountMl))
         : ""
     );
-    setEditDist(
-      ev.distanceKm
-        ? String(profile.distanceUnit === "mi" ? kmToMi(ev.distanceKm) : ev.distanceKm)
-        : ""
-    );
+    setEditSteps(ev.steps != null ? String(ev.steps) : "");
     setEditSleepQ(ev.sleepQuality ?? "restful");
     setEditPain(ev.painScore != null ? String(ev.painScore) : "");
     setEditPainSite(ev.painSite ?? "");
-    setEditTemp(
-      ev.tempC != null
-        ? String(profile.tempUnit === "F" ? cToF(ev.tempC) : ev.tempC)
-        : ""
-    );
     setEditWeight(
       ev.weightKg != null
         ? String(profile.weightUnit === "lbs" ? kgToLbs(ev.weightKg) : ev.weightKg)
@@ -195,8 +172,8 @@ export function TimelineList({ events }: Props) {
     e.preventDefault();
     if (!editStart) return;
     const startIso = new Date(editStart).toISOString();
-    const isRange = ev.eventType === "walk" || ev.eventType === "sleep";
-    const endedAt = isRange ? (editEnd ? new Date(editEnd).toISOString() : null) : startIso;
+    const endedAt =
+      ev.eventType === "sleep" ? (editEnd ? new Date(editEnd).toISOString() : null) : startIso;
 
     const patch: Partial<HealthEvent> = {
       startedAt: startIso,
@@ -217,17 +194,13 @@ export function TimelineList({ events }: Props) {
         patch.amountMl = profile.volumeUnit === "oz" ? ozToMl(val) : Math.round(val);
       }
     } else if (ev.eventType === "walk") {
-      const d = Number(editDist);
-      patch.distanceKm =
-        d > 0 ? (profile.distanceUnit === "mi" ? miToKm(d) : d) : undefined;
+      const s = Math.round(Number(editSteps));
+      if (s > 0) patch.steps = s;
     } else if (ev.eventType === "sleep") {
       patch.sleepQuality = editSleepQ;
     } else if (ev.eventType === "pain") {
       patch.painScore = Math.max(0, Math.min(10, Number(editPain) || 0));
       patch.painSite = editPainSite.trim() || undefined;
-    } else if (ev.eventType === "temp") {
-      const num = Number(editTemp);
-      if (num > 30) patch.tempC = profile.tempUnit === "F" ? fToC(num) : num;
     } else if (ev.eventType === "weight") {
       const num = Number(editWeight);
       if (num > 20) patch.weightKg = profile.weightUnit === "lbs" ? lbsToKg(num) : num;
@@ -246,7 +219,7 @@ export function TimelineList({ events }: Props) {
     return (
       <div className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
         No check-ins logged for today yet. Use the quick actions above to record BP, meds, water,
-        walks, sleep, or recovery vitals.
+        steps, sleep, or recovery vitals.
       </div>
     );
   }
@@ -254,9 +227,9 @@ export function TimelineList({ events }: Props) {
   return (
     <div className="space-y-2">
       {events.map((ev) => {
-        const isRange = ev.eventType === "walk" || ev.eventType === "sleep";
+        const isSleep = ev.eventType === "sleep";
         const durationMins =
-          isRange && ev.endedAt ? diffMinutes(ev.startedAt, new Date(ev.endedAt).getTime()) : null;
+          isSleep && ev.endedAt ? diffMinutes(ev.startedAt, new Date(ev.endedAt).getTime()) : null;
 
         let title = "Entry";
         let badge: { text: string; className: string } | null = null;
@@ -277,22 +250,13 @@ export function TimelineList({ events }: Props) {
         } else if (ev.eventType === "water") {
           title = `Water · ${formatVolume(ev.amountMl, profile.volumeUnit)}`;
         } else if (ev.eventType === "walk") {
-          const distStr = formatDistance(ev.distanceKm, profile.distanceUnit);
-          title = `${ev.endedAt ? "Walk" : "Walking (active)"}${distStr ? ` · ${distStr}` : ""}`;
+          title = `Steps · ${formatSteps(ev.steps)} steps`;
         } else if (ev.eventType === "sleep") {
           title = ev.endedAt
             ? `Sleep${ev.sleepQuality ? ` (${ev.sleepQuality})` : ""}`
             : "Sleeping (active)";
         } else if (ev.eventType === "pain") {
           title = `Pain · ${ev.painScore ?? 0}/10${ev.painSite ? ` (${ev.painSite})` : ""}`;
-        } else if (ev.eventType === "temp") {
-          title = `Temp · ${formatTemp(ev.tempC, profile.tempUnit)}`;
-          if (isFeverTemp(ev.tempC)) {
-            badge = {
-              text: "Fever",
-              className: "bg-rose-600 text-white dark:bg-rose-500 dark:text-slate-950",
-            };
-          }
         } else if (ev.eventType === "weight") {
           title = `Weight · ${formatWeight(ev.weightKg, profile.weightUnit)}`;
         } else if (ev.eventType === "bleeding") {
@@ -316,7 +280,7 @@ export function TimelineList({ events }: Props) {
         }
 
         const timeLabel =
-          isRange && ev.endedAt && ev.endedAt !== ev.startedAt
+          isSleep && ev.endedAt && ev.endedAt !== ev.startedAt
             ? `${formatTimeShort(ev.startedAt)} – ${formatTimeShort(ev.endedAt)}`
             : formatTimeShort(ev.startedAt);
 
@@ -391,7 +355,7 @@ export function TimelineList({ events }: Props) {
               >
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <label className="text-slate-600 dark:text-slate-400">
-                    {isRange ? "Start Time" : "Time"}
+                    {isSleep ? "Start Time" : "Time"}
                     <input
                       type="datetime-local"
                       value={editStart}
@@ -400,7 +364,7 @@ export function TimelineList({ events }: Props) {
                       className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                     />
                   </label>
-                  {isRange && (
+                  {isSleep && (
                     <label className="text-slate-600 dark:text-slate-400">
                       End Time
                       <input
@@ -471,10 +435,10 @@ export function TimelineList({ events }: Props) {
                 {ev.eventType === "walk" && (
                   <input
                     type="number"
-                    step="0.1"
-                    value={editDist}
-                    onChange={(e) => setEditDist(e.target.value)}
-                    placeholder={`Distance (${profile.distanceUnit})`}
+                    min={1}
+                    value={editSteps}
+                    onChange={(e) => setEditSteps(e.target.value)}
+                    placeholder="Steps"
                     className="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
                   />
                 )}
@@ -510,17 +474,6 @@ export function TimelineList({ events }: Props) {
                       className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
                     />
                   </div>
-                )}
-
-                {ev.eventType === "temp" && (
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={editTemp}
-                    onChange={(e) => setEditTemp(e.target.value)}
-                    placeholder={`Temp (°${profile.tempUnit})`}
-                    className="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
-                  />
                 )}
 
                 {ev.eventType === "weight" && (

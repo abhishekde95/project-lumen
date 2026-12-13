@@ -7,8 +7,8 @@ import {
   MedAdherenceChart,
   RecoveryRhythmChart,
   SleepBarChart,
+  StepsBarChart,
   VitalsTrendChart,
-  WalkBarChart,
   WaterBarChart,
 } from "@/components/charts/TrendCharts";
 import {
@@ -18,7 +18,7 @@ import {
   getScheduledBpDoseCount,
   toLocalDayKey,
 } from "@/lib/analytics";
-import { formatTimeShort, mlToOz } from "@/lib/healthStatus";
+import { formatSteps, formatTimeShort, mlToOz } from "@/lib/healthStatus";
 import { useLumenStore } from "@/lib/store";
 
 const PRESET_DAYS = [7, 14, 30];
@@ -29,18 +29,14 @@ export default function TrendsPage() {
   const [customInput, setCustomInput] = useState("10");
   const [bpMode, setBpMode] = useState<"readings" | "daily">("readings");
   const [showPulse, setShowPulse] = useState(false);
-  const [walkMode, setWalkMode] = useState<"mins" | "distance">("mins");
-  const [vitalMetric, setVitalMetric] = useState<"pain" | "mood" | "temp" | "weight">("pain");
+  const [vitalMetric, setVitalMetric] = useState<"pain" | "mood" | "weight">("pain");
 
   const dailyData = useMemo(
     () => computeDailyHealthTrends(events, profile, days),
     [events, profile, days]
   );
 
-  const bpReadings = useMemo(
-    () => computeBpReadingSeries(events, days),
-    [events, days]
-  );
+  const bpReadings = useMemo(() => computeBpReadingSeries(events, days), [events, days]);
 
   const rhythmRows = useMemo(
     () => build24HourRecoveryRhythm(events, Math.min(days, 14)),
@@ -64,7 +60,7 @@ export default function TrendsPage() {
         d.bpCount > 0 ||
         d.bpMedsTaken > 0 ||
         d.waterMl > 0 ||
-        d.walkMins > 0 ||
+        d.steps > 0 ||
         d.totalSleepHours > 0
     );
     const denom = Math.max(1, activeDays.length);
@@ -90,7 +86,7 @@ export default function TrendsPage() {
         : null;
 
     const totalWaterMl = dailyData.reduce((a, d) => a + d.waterMl, 0);
-    const totalWalkMins = dailyData.reduce((a, d) => a + d.walkMins, 0);
+    const totalSteps = dailyData.reduce((a, d) => a + d.steps, 0);
     const totalSleepHrs = dailyData.reduce((a, d) => a + d.totalSleepHours, 0);
 
     return {
@@ -102,7 +98,7 @@ export default function TrendsPage() {
         profile.volumeUnit === "oz"
           ? `${mlToOz(totalWaterMl / denom)} oz`
           : `${Math.round(totalWaterMl / denom)} ml`,
-      avgWalk: `${Math.round(totalWalkMins / denom)}m`,
+      avgSteps: formatSteps(totalSteps / denom),
       avgSleep: `${(totalSleepHrs / denom).toFixed(1)}h`,
     };
   }, [dailyData, bpReadings, scheduledBpTarget, profile.volumeUnit]);
@@ -200,9 +196,9 @@ export default function TrendsPage() {
           </div>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none">
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">Avg Walk / Day</div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400">Avg Steps / Day</div>
           <div className="mt-1 text-lg font-bold text-emerald-700 dark:text-emerald-300">
-            {kpis.avgWalk}
+            {kpis.avgSteps}
           </div>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none">
@@ -268,55 +264,19 @@ export default function TrendsPage() {
         />
       </div>
 
-      {/* Walks + Sleep */}
+      {/* Steps + Sleep */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="space-y-2">
-          <div className="flex justify-end gap-1.5">
-            <button
-              type="button"
-              onClick={() => setWalkMode("mins")}
-              className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
-                walkMode === "mins"
-                  ? "bg-emerald-100 text-emerald-900 ring-1 ring-emerald-400/60 dark:bg-emerald-500/20 dark:text-emerald-200"
-                  : "bg-slate-200 text-slate-600 dark:bg-slate-900 dark:text-slate-400"
-              }`}
-            >
-              Minutes
-            </button>
-            <button
-              type="button"
-              onClick={() => setWalkMode("distance")}
-              className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
-                walkMode === "distance"
-                  ? "bg-emerald-100 text-emerald-900 ring-1 ring-emerald-400/60 dark:bg-emerald-500/20 dark:text-emerald-200"
-                  : "bg-slate-200 text-slate-600 dark:bg-slate-900 dark:text-slate-400"
-              }`}
-            >
-              Distance ({profile.distanceUnit})
-            </button>
-          </div>
-          <WalkBarChart
-            data={dailyData}
-            unit={profile.distanceUnit}
-            goalMins={profile.walkGoalMins}
-            mode={walkMode}
-          />
-        </div>
-
-        <div className="space-y-2">
-          <div className="hidden h-[26px] lg:block" />
-          <SleepBarChart data={dailyData} goalHours={profile.sleepGoalHours} />
-        </div>
+        <StepsBarChart data={dailyData} stepGoal={profile.stepGoal} />
+        <SleepBarChart data={dailyData} goalHours={profile.sleepGoalHours} />
       </div>
 
-      {/* Postpartum Vitals Trend Selector (Pain, Mood, Temp, Weight) */}
+      {/* Postpartum Vitals Trend Selector (Pain, Mood, Weight) */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-end gap-1.5">
           {(
             [
               { id: "pain", label: "Pain (0–10)" },
               { id: "mood", label: "Mood (1–5)" },
-              { id: "temp", label: `Temp (°${profile.tempUnit})` },
               { id: "weight", label: `Weight (${profile.weightUnit})` },
             ] as const
           ).map((tab) => (
@@ -337,7 +297,6 @@ export default function TrendsPage() {
         <VitalsTrendChart
           data={dailyData}
           metric={vitalMetric}
-          tempUnit={profile.tempUnit}
           weightUnit={profile.weightUnit}
         />
       </div>

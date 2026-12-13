@@ -1,17 +1,14 @@
 import type {
   BleedingFlow,
   BpCategory,
-  DistanceUnit,
   HealthEvent,
   HealthProfile,
   MedicationScheduleItem,
-  TempUnit,
   VolumeUnit,
   WeightUnit,
 } from "./types";
 
 const ML_PER_OZ = 29.5735;
-const KM_PER_MI = 1.60934;
 const LB_PER_KG = 2.20462;
 
 export const PREECLAMPSIA_WARNING_SYMPTOMS = [
@@ -72,35 +69,9 @@ export function formatVolume(ml: number | undefined, unit: VolumeUnit): string {
   return unit === "oz" ? `${mlToOz(ml)} oz` : `${Math.round(ml)} ml`;
 }
 
-export function kmToMi(km: number): number {
-  return Math.round((km / KM_PER_MI) * 100) / 100;
-}
-
-export function miToKm(mi: number): number {
-  return Math.round(mi * KM_PER_MI * 100) / 100;
-}
-
-export function formatDistance(km: number | undefined, unit: DistanceUnit): string {
-  if (!km || km <= 0) return "";
-  return unit === "mi" ? `${kmToMi(km)} mi` : `${Math.round(km * 100) / 100} km`;
-}
-
-export function cToF(c: number): number {
-  return Math.round(((c * 9) / 5 + 32) * 10) / 10;
-}
-
-export function fToC(f: number): number {
-  return Math.round((((f - 32) * 5) / 9) * 100) / 100;
-}
-
-export function formatTemp(tempC: number | undefined, unit: TempUnit): string {
-  if (tempC == null || Number.isNaN(tempC)) return "";
-  return unit === "F" ? `${cToF(tempC).toFixed(1)}°F` : `${tempC.toFixed(1)}°C`;
-}
-
-export function isFeverTemp(tempC: number | undefined): boolean {
-  // Clinical postpartum fever threshold: >= 100.4°F (38.0°C)
-  return tempC != null && tempC >= 38.0;
+export function formatSteps(steps: number | undefined): string {
+  if (!steps || steps <= 0) return "0";
+  return Math.round(steps).toLocaleString();
 }
 
 export function kgToLbs(kg: number): number {
@@ -233,7 +204,7 @@ export function bleedingFlowLabel(flow?: BleedingFlow): string {
 export interface ScheduledDoseSlot {
   key: string;
   med: MedicationScheduleItem;
-  slotTime: string; // "08:00"
+  slotTime: string;
   takenEvent: HealthEvent | null;
   isDueNow: boolean;
 }
@@ -252,7 +223,6 @@ export function buildTodayMedicationSlots(
   for (const med of activeMeds) {
     const times = med.times.length > 0 ? med.times : ["08:00"];
     for (const slotTime of times) {
-      // Exact slot match first, then fallback to matching medScheduleId or medName
       let matched =
         todayMedEvents.find(
           (ev) =>
@@ -293,7 +263,6 @@ export function buildTodayMedicationSlots(
 // --- Real-time Dashboard Status ---
 
 export interface DashboardStatus {
-  activeWalk: HealthEvent | null;
   activeSleep: HealthEvent | null;
   latestBp: HealthEvent | null;
   latestBpCategory: BpCategory | null;
@@ -304,13 +273,11 @@ export interface DashboardStatus {
   bpMedsTakenToday: number;
   bpMedsScheduledToday: number;
   nextDueBpMed: ScheduledDoseSlot | null;
-  latestTemp: HealthEvent | null;
   latestPain: HealthEvent | null;
   latestWeight: HealthEvent | null;
   latestMood: HealthEvent | null;
   latestBleeding: HealthEvent | null;
   recentWarningSymptoms: HealthEvent[];
-  recentFever: HealthEvent | null;
   recentHeavyClots: HealthEvent | null;
 }
 
@@ -333,8 +300,6 @@ export function computeDashboardStatus(
   const todayKey = toLocalDayKeySimple(new Date(nowMs));
   const cutoff24h = nowMs - 24 * 3600000;
 
-  const activeWalk =
-    sorted.find((e) => e.eventType === "walk" && e.endedAt === null) ?? null;
   const activeSleep =
     sorted.find((e) => e.eventType === "sleep" && e.endedAt === null) ?? null;
 
@@ -348,7 +313,6 @@ export function computeDashboardStatus(
       : null;
   const minsSinceLastBp = latestBp ? diffMinutes(latestBp.startedAt, nowMs) : null;
 
-  // Determine next BP check slot for today
   const now = new Date(nowMs);
   const nowHhMm = `${String(now.getHours()).padStart(2, "0")}:${String(
     now.getMinutes()
@@ -375,7 +339,6 @@ export function computeDashboardStatus(
   const bpMedsScheduledToday = bpMedSlots.length;
   const nextDueBpMed = bpMedSlots.find((s) => !s.takenEvent) ?? null;
 
-  const latestTemp = sorted.find((e) => e.eventType === "temp" && e.tempC != null) ?? null;
   const latestPain = sorted.find((e) => e.eventType === "pain" && e.painScore != null) ?? null;
   const latestWeight = sorted.find((e) => e.eventType === "weight" && e.weightKg != null) ?? null;
   const latestMood = sorted.find((e) => e.eventType === "mood" && e.moodScore != null) ?? null;
@@ -388,14 +351,6 @@ export function computeDashboardStatus(
       new Date(e.startedAt).getTime() >= cutoff24h
   );
 
-  const recentFever =
-    sorted.find(
-      (e) =>
-        e.eventType === "temp" &&
-        isFeverTemp(e.tempC) &&
-        new Date(e.startedAt).getTime() >= cutoff24h
-    ) ?? null;
-
   const recentHeavyClots =
     sorted.find(
       (e) =>
@@ -406,7 +361,6 @@ export function computeDashboardStatus(
     ) ?? null;
 
   return {
-    activeWalk,
     activeSleep,
     latestBp,
     latestBpCategory,
@@ -417,13 +371,11 @@ export function computeDashboardStatus(
     bpMedsTakenToday,
     bpMedsScheduledToday,
     nextDueBpMed,
-    latestTemp,
     latestPain,
     latestWeight,
     latestMood,
     latestBleeding,
     recentWarningSymptoms,
-    recentFever,
     recentHeavyClots,
   };
 }

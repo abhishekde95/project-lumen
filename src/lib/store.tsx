@@ -13,15 +13,12 @@ import type {
   BleedingFlow,
   BpArm,
   BpPosture,
-  DistanceUnit,
   HealthEvent,
   HealthProfile,
   MedicationScheduleItem,
   SleepQuality,
-  TempUnit,
   ThemeMode,
   VolumeUnit,
-  WalkEffort,
   WeightUnit,
 } from "./types";
 
@@ -77,11 +74,9 @@ const DEFAULT_PROFILE: HealthProfile = {
   name: "Postpartum Recovery",
   deliveryDate: defaultDeliveryDate(),
   volumeUnit: "oz",
-  distanceUnit: "mi",
-  tempUnit: "F",
   weightUnit: "lbs",
   waterGoalMl: 2957, // ~100 oz
-  walkGoalMins: 20,
+  stepGoal: 5000,
   sleepGoalHours: 7,
   bpCheckTimes: ["08:00", "20:00"],
   medications: DEFAULT_MEDICATIONS,
@@ -126,18 +121,10 @@ interface LumenContextValue {
     atIso?: string;
   }) => void;
   logWater: (amountMl: number, atIso?: string, notes?: string) => void;
-  logQuickWalk: (input: {
-    durationMins: number;
-    distanceKm?: number;
-    steps?: number;
-    effort?: WalkEffort;
-    notes?: string;
-    endIso?: string;
-  }) => void;
-  startTimer: (type: "walk" | "sleep", sleepQuality?: SleepQuality) => void;
+  logSteps: (steps: number, atIso?: string, notes?: string) => void;
+  startSleepTimer: (sleepQuality?: SleepQuality) => void;
   stopTimer: (eventId: string, patch?: Partial<HealthEvent>) => void;
   logPain: (painScore: number, painSite?: string, notes?: string, atIso?: string) => void;
-  logTemp: (tempC: number, notes?: string, atIso?: string) => void;
   logWeight: (weightKg: number, notes?: string, atIso?: string) => void;
   logBleeding: (flow: BleedingFlow, hasClots?: boolean, notes?: string, atIso?: string) => void;
   logMood: (moodScore: number, moodTags?: string[], notes?: string, atIso?: string) => void;
@@ -175,11 +162,10 @@ function toProfileRow(profile: HealthProfile) {
     name: profile.name,
     delivery_date: profile.deliveryDate,
     volume_unit: profile.volumeUnit,
-    distance_unit: profile.distanceUnit,
-    temp_unit: profile.tempUnit,
     weight_unit: profile.weightUnit,
     water_goal_ml: profile.waterGoalMl,
-    walk_goal_mins: profile.walkGoalMins,
+    // Reuses the existing INT column walk_goal_mins in Supabase for seamless schema compatibility
+    walk_goal_mins: profile.stepGoal,
     sleep_goal_hours: profile.sleepGoalHours,
     bp_check_times: profile.bpCheckTimes,
     medications: profile.medications,
@@ -204,13 +190,10 @@ function toEventRow(ev: HealthEvent) {
     med_dose: ev.medDose ?? null,
     is_bp_med: ev.isBpMed ?? null,
     amount_ml: ev.amountMl ?? null,
-    distance_km: ev.distanceKm ?? null,
     steps: ev.steps ?? null,
-    effort: ev.effort ?? null,
     sleep_quality: ev.sleepQuality ?? null,
     pain_score: ev.painScore ?? null,
     pain_site: ev.painSite ?? null,
-    temp_c: ev.tempC ?? null,
     weight_kg: ev.weightKg ?? null,
     bleeding_flow: ev.bleedingFlow ?? null,
     has_clots: ev.hasClots ?? null,
@@ -224,11 +207,13 @@ function toEventRow(ev: HealthEvent) {
   };
 }
 
-function fromEventRow(row: Record<string, unknown>): HealthEvent {
+function fromEventRow(row: Record<string, unknown>): HealthEvent | null {
+  const eventType = String(row.event_type);
+  if (eventType === "temp") return null;
   return {
     id: String(row.id),
     profileId: String(row.profile_id),
-    eventType: row.event_type as HealthEvent["eventType"],
+    eventType: eventType as HealthEvent["eventType"],
     startedAt: String(row.started_at),
     endedAt: row.ended_at ? String(row.ended_at) : null,
     systolic: row.systolic != null ? Number(row.systolic) : undefined,
@@ -242,13 +227,10 @@ function fromEventRow(row: Record<string, unknown>): HealthEvent {
     medDose: (row.med_dose as string | null) ?? undefined,
     isBpMed: row.is_bp_med != null ? Boolean(row.is_bp_med) : undefined,
     amountMl: row.amount_ml != null ? Number(row.amount_ml) : undefined,
-    distanceKm: row.distance_km != null ? Number(row.distance_km) : undefined,
     steps: row.steps != null ? Number(row.steps) : undefined,
-    effort: (row.effort as WalkEffort | null) ?? undefined,
     sleepQuality: (row.sleep_quality as SleepQuality | null) ?? undefined,
     painScore: row.pain_score != null ? Number(row.pain_score) : undefined,
     painSite: (row.pain_site as string | null) ?? undefined,
-    tempC: row.temp_c != null ? Number(row.temp_c) : undefined,
     weightKg: row.weight_kg != null ? Number(row.weight_kg) : undefined,
     bleedingFlow: (row.bleeding_flow as BleedingFlow | null) ?? undefined,
     hasClots: row.has_clots != null ? Boolean(row.has_clots) : undefined,
@@ -275,7 +257,6 @@ function generateDemoEvents(profileId: string): HealthEvent[] {
       return d;
     };
 
-    // Gradual BP recovery trend (slightly higher early postpartum, stabilizing under 130/84)
     const bpSlots: Array<[number, number, number, number, number]> = [
       [
         8,
@@ -313,7 +294,6 @@ function generateDemoEvents(profileId: string): HealthEvent[] {
       });
     }
 
-    // Scheduled BP Meds (Labetalol 200 mg BID, Nifedipine XL 30 mg AM) + Ibuprofen + Prenatal
     const medSlots: Array<[number, number, string, string, string, string, boolean]> = [
       [8, 5, "med-labetalol", "08:00", "Labetalol", "200 mg", true],
       [8, 6, "med-nifedipine", "08:00", "Nifedipine XL", "30 mg", true],
@@ -324,9 +304,7 @@ function generateDemoEvents(profileId: string): HealthEvent[] {
       [20, 20, "med-ibuprofen", "20:00", "Ibuprofen", "600 mg", false],
     ];
     for (const [h, m, schedId, slot, name, dose, isBp] of medSlots) {
-      // Simulate one missed evening BP dose 5 days ago for realistic adherence graph
       if (dayOffset === 5 && schedId === "med-labetalol" && slot === "20:00") continue;
-      // Ibuprofen tapering off in the most recent days
       if (schedId === "med-ibuprofen" && dayOffset < 2 && slot === "14:00") continue;
       const at = makeTime(h, m);
       if (at.getTime() > now.getTime()) continue;
@@ -346,7 +324,6 @@ function generateDemoEvents(profileId: string): HealthEvent[] {
       });
     }
 
-    // Water intake (~80–112 oz/day in 16 oz / 473 ml pours)
     const waterHours = [7, 10, 12, 15, 18, 21];
     waterHours.forEach((h, idx) => {
       if (dayOffset % 3 === 1 && idx === 5) return;
@@ -358,33 +335,33 @@ function generateDemoEvents(profileId: string): HealthEvent[] {
         eventType: "water",
         startedAt: at.toISOString(),
         endedAt: at.toISOString(),
-        amountMl: idx % 2 === 0 ? 473 : 355, // 16 oz or 12 oz
+        amountMl: idx % 2 === 0 ? 473 : 355,
         loggedBy: "Mom",
         source: "app",
       });
     });
 
-    // Gentle postpartum walk (building from 12 min to 28 min)
-    const walkStart = makeTime(16, 30);
-    if (walkStart.getTime() <= now.getTime()) {
-      const mins = 12 + (9 - dayOffset) * 2;
-      const end = new Date(walkStart.getTime() + mins * 60000);
-      const clampedEnd = end.getTime() > now.getTime() ? now : end;
+    // Daily steps gradually building from ~2,400 to ~5,800 steps/day
+    const stepSlots: Array<[number, number, number, string]> = [
+      [10, 45, 1100 + (9 - dayOffset) * 160, "Morning stroll"],
+      [16, 30, 1300 + (9 - dayOffset) * 210, "Afternoon neighborhood walk"],
+    ];
+    for (const [h, m, count, note] of stepSlots) {
+      const at = makeTime(h, m);
+      if (at.getTime() > now.getTime()) continue;
       demo.push({
         id: crypto.randomUUID(),
         profileId,
         eventType: "walk",
-        startedAt: walkStart.toISOString(),
-        endedAt: clampedEnd.toISOString(),
-        distanceKm: Math.round((mins * 0.065) * 100) / 100,
-        effort: dayOffset > 6 ? "tired" : "easy",
-        notes: dayOffset % 2 === 0 ? "Neighborhood stroller walk" : "Gentle loop outside",
+        startedAt: at.toISOString(),
+        endedAt: at.toISOString(),
+        steps: count,
+        notes: note,
         loggedBy: "Mom",
         source: "app",
       });
     }
 
-    // Fragmented postpartum sleep (overnight segments + afternoon nap)
     const sleepSlots: Array<[number, number, number, SleepQuality]> = [
       [0, 15, 165, "broken"],
       [3, 30, 150, "restful"],
@@ -408,7 +385,6 @@ function generateDemoEvents(profileId: string): HealthEvent[] {
       });
     }
 
-    // Daily vitals: Pain trending down (5 -> 1), Temp normal (~98.2-98.6 F), Weight, Lochia, Mood
     const morningCheck = makeTime(9, 15);
     if (morningCheck.getTime() <= now.getTime()) {
       demo.push({
@@ -419,17 +395,6 @@ function generateDemoEvents(profileId: string): HealthEvent[] {
         endedAt: morningCheck.toISOString(),
         painScore: Math.max(1, Math.min(5, Math.round(1 + dayOffset * 0.45))),
         painSite: dayOffset > 4 ? "Incision" : "Cramping",
-        loggedBy: "Mom",
-        source: "app",
-      });
-
-      demo.push({
-        id: crypto.randomUUID(),
-        profileId,
-        eventType: "temp",
-        startedAt: makeTime(9, 20).toISOString(),
-        endedAt: makeTime(9, 20).toISOString(),
-        tempC: Math.round((36.7 + (dayOffset % 3) * 0.15) * 100) / 100,
         loggedBy: "Mom",
         source: "app",
       });
@@ -559,10 +524,15 @@ export function LumenProvider({ children }: { children: React.ReactNode }) {
       if (savedProfile) {
         const parsed = JSON.parse(savedProfile) as Partial<HealthProfile>;
         const validId = parsed.id && UUID_RE.test(parsed.id) ? parsed.id : crypto.randomUUID();
+        const stepGoal =
+          typeof parsed.stepGoal === "number" && parsed.stepGoal >= 100
+            ? parsed.stepGoal
+            : DEFAULT_PROFILE.stepGoal;
         setProfile({
           ...DEFAULT_PROFILE,
           ...parsed,
           id: validId,
+          stepGoal,
           medications:
             Array.isArray(parsed.medications) && parsed.medications.length > 0
               ? parsed.medications
@@ -574,7 +544,12 @@ export function LumenProvider({ children }: { children: React.ReactNode }) {
 
       const savedEvents = localStorage.getItem(EVENTS_KEY);
       if (savedEvents) {
-        setEvents(sortEventsDesc(JSON.parse(savedEvents)));
+        const parsed = JSON.parse(savedEvents) as Array<
+          Omit<HealthEvent, "eventType"> & { eventType: string }
+        >;
+        setEvents(
+          sortEventsDesc(parsed.filter((e) => e.eventType !== "temp") as HealthEvent[])
+        );
       }
 
       const savedTombstones = localStorage.getItem(TOMBSTONES_KEY);
@@ -594,7 +569,7 @@ export function LumenProvider({ children }: { children: React.ReactNode }) {
         setThemeState(savedTheme);
       }
     } catch {
-      // Fallback safely if localStorage is unavailable
+      // Fallback safely
     } finally {
       setReady(true);
     }
@@ -647,7 +622,6 @@ export function LumenProvider({ children }: { children: React.ReactNode }) {
     setThemeState(nextTheme);
   }, []);
 
-  // Restore Supabase Auth session & subscribe to auth state
   useEffect(() => {
     if (!supabase) {
       setAuthChecked(true);
@@ -741,7 +715,6 @@ export function LumenProvider({ children }: { children: React.ReactNode }) {
     setSyncStatus(null);
   }, [supabase]);
 
-  // Discover authorized profile_id(s) from public.profile_members upon sign-in
   useEffect(() => {
     if (!ready || !authChecked || !supabase || !supabaseUserEmail) {
       if (!supabaseUserEmail) setMembershipStatus("unknown");
@@ -874,6 +847,8 @@ export function LumenProvider({ children }: { children: React.ReactNode }) {
         if (!profileErr && profileRow) {
           setProfile((prev) => {
             if (prev.id !== profileId) return prev;
+            const remoteGoal =
+              profileRow.walk_goal_mins != null ? Number(profileRow.walk_goal_mins) : null;
             return {
               ...prev,
               name: typeof profileRow.name === "string" ? profileRow.name : prev.name,
@@ -885,14 +860,6 @@ export function LumenProvider({ children }: { children: React.ReactNode }) {
                 profileRow.volume_unit === "ml" || profileRow.volume_unit === "oz"
                   ? (profileRow.volume_unit as VolumeUnit)
                   : prev.volumeUnit,
-              distanceUnit:
-                profileRow.distance_unit === "km" || profileRow.distance_unit === "mi"
-                  ? (profileRow.distance_unit as DistanceUnit)
-                  : prev.distanceUnit,
-              tempUnit:
-                profileRow.temp_unit === "C" || profileRow.temp_unit === "F"
-                  ? (profileRow.temp_unit as TempUnit)
-                  : prev.tempUnit,
               weightUnit:
                 profileRow.weight_unit === "kg" || profileRow.weight_unit === "lbs"
                   ? (profileRow.weight_unit as WeightUnit)
@@ -901,10 +868,7 @@ export function LumenProvider({ children }: { children: React.ReactNode }) {
                 profileRow.water_goal_ml != null
                   ? Number(profileRow.water_goal_ml)
                   : prev.waterGoalMl,
-              walkGoalMins:
-                profileRow.walk_goal_mins != null
-                  ? Number(profileRow.walk_goal_mins)
-                  : prev.walkGoalMins,
+              stepGoal: remoteGoal != null && remoteGoal >= 100 ? remoteGoal : prev.stepGoal,
               sleepGoalHours:
                 profileRow.sleep_goal_hours != null
                   ? Number(profileRow.sleep_goal_hours)
@@ -931,9 +895,9 @@ export function LumenProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        const rawRemote = (eventRows ?? []).map((r) =>
-          fromEventRow(r as Record<string, unknown>)
-        );
+        const rawRemote = (eventRows ?? [])
+          .map((r) => fromEventRow(r as Record<string, unknown>))
+          .filter((ev): ev is HealthEvent => ev !== null);
 
         const activeTombstones = tombstonesRef.current;
         const pendingRemoteDeletes = rawRemote
@@ -1027,7 +991,6 @@ export function LumenProvider({ children }: { children: React.ReactNode }) {
     [supabase, pushEventsInChunks, persistSyncedIds]
   );
 
-  // Realtime subscription + 10s fallback polling when authenticated with Supabase
   useEffect(() => {
     if (!ready || !authChecked || !supabase || !supabaseUserEmail || !UUID_RE.test(profile.id)) {
       return;
@@ -1103,10 +1066,12 @@ export function LumenProvider({ children }: { children: React.ReactNode }) {
   );
 
   const appendEvent = useCallback(
-    (partial: Omit<HealthEvent, "id" | "profileId" | "loggedBy" | "source"> & {
-      loggedBy?: string;
-      source?: HealthEvent["source"];
-    }) => {
+    (
+      partial: Omit<HealthEvent, "id" | "profileId" | "loggedBy" | "source"> & {
+        loggedBy?: string;
+        source?: HealthEvent["source"];
+      }
+    ) => {
       const ev: HealthEvent = {
         id: crypto.randomUUID(),
         profileId: profileRef.current.id,
@@ -1237,40 +1202,28 @@ export function LumenProvider({ children }: { children: React.ReactNode }) {
     [appendEvent]
   );
 
-  const logQuickWalk = useCallback(
-    (input: {
-      durationMins: number;
-      distanceKm?: number;
-      steps?: number;
-      effort?: WalkEffort;
-      notes?: string;
-      endIso?: string;
-    }) => {
-      const endMs = input.endIso ? new Date(input.endIso).getTime() : Date.now();
-      const startMs = endMs - Math.max(1, Math.round(input.durationMins)) * 60000;
+  const logSteps = useCallback(
+    (steps: number, atIso?: string, notes?: string) => {
+      const count = Math.max(1, Math.round(steps));
+      const at = atIso ?? new Date().toISOString();
       appendEvent({
         eventType: "walk",
-        startedAt: new Date(startMs).toISOString(),
-        endedAt: new Date(endMs).toISOString(),
-        distanceKm:
-          input.distanceKm && input.distanceKm > 0
-            ? Math.round(input.distanceKm * 100) / 100
-            : undefined,
-        steps: input.steps && input.steps > 0 ? Math.round(input.steps) : undefined,
-        effort: input.effort,
-        notes: input.notes?.trim() || undefined,
+        startedAt: at,
+        endedAt: at,
+        steps: count,
+        notes: notes?.trim() || undefined,
       });
     },
     [appendEvent]
   );
 
-  const startTimer = useCallback(
-    (type: "walk" | "sleep", sleepQuality?: SleepQuality) => {
+  const startSleepTimer = useCallback(
+    (sleepQuality?: SleepQuality) => {
       appendEvent({
-        eventType: type,
+        eventType: "sleep",
         startedAt: new Date().toISOString(),
         endedAt: null,
-        sleepQuality: type === "sleep" ? sleepQuality : undefined,
+        sleepQuality,
       });
     },
     [appendEvent]
@@ -1304,20 +1257,6 @@ export function LumenProvider({ children }: { children: React.ReactNode }) {
         endedAt: at,
         painScore: Math.max(0, Math.min(10, Math.round(painScore))),
         painSite: painSite?.trim() || undefined,
-        notes: notes?.trim() || undefined,
-      });
-    },
-    [appendEvent]
-  );
-
-  const logTemp = useCallback(
-    (tempC: number, notes?: string, atIso?: string) => {
-      const at = atIso ?? new Date().toISOString();
-      appendEvent({
-        eventType: "temp",
-        startedAt: at,
-        endedAt: at,
-        tempC: Math.round(tempC * 100) / 100,
         notes: notes?.trim() || undefined,
       });
     },
@@ -1501,11 +1440,10 @@ export function LumenProvider({ children }: { children: React.ReactNode }) {
         logBp,
         logMedication,
         logWater,
-        logQuickWalk,
-        startTimer,
+        logSteps,
+        startSleepTimer,
         stopTimer,
         logPain,
-        logTemp,
         logWeight,
         logBleeding,
         logMood,

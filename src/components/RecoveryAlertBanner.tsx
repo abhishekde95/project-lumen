@@ -2,26 +2,23 @@
 
 import Link from "next/link";
 import { AlertTriangle, ShieldAlert } from "lucide-react";
-import { formatTemp, formatTimeShort, type DashboardStatus } from "@/lib/healthStatus";
-import type { HealthProfile } from "@/lib/types";
+import { formatTimeShort, type DashboardStatus } from "@/lib/healthStatus";
 
 interface Props {
   status: DashboardStatus;
-  profile: HealthProfile;
 }
 
-export function RecoveryAlertBanner({ status, profile }: Props) {
+export function RecoveryAlertBanner({ status }: Props) {
   const isSevereBp = status.latestBpCategory === "severe";
   const isHighBp = status.latestBpCategory === "high";
-  const hasFever = Boolean(status.recentFever);
   const hasHeavyClots = Boolean(status.recentHeavyClots);
   const hasWarningSymptoms = status.recentWarningSymptoms.length > 0;
 
-  if (!isSevereBp && !isHighBp && !hasFever && !hasHeavyClots && !hasWarningSymptoms) {
+  if (!isSevereBp && !isHighBp && !hasHeavyClots && !hasWarningSymptoms) {
     return null;
   }
 
-  const urgent = isSevereBp || (isHighBp && hasWarningSymptoms) || hasFever || hasHeavyClots;
+  const urgent = isSevereBp || (isHighBp && hasWarningSymptoms) || hasHeavyClots;
 
   const alerts: string[] = [];
   if (isSevereBp && status.latestBp) {
@@ -35,17 +32,6 @@ export function RecoveryAlertBanner({ status, profile }: Props) {
       `High-range BP logged (${status.latestBp.systolic}/${status.latestBp.diastolic} mmHg at ${formatTimeShort(
         status.latestBp.startedAt
       )}). Recheck after resting and notify your OB-GYN team if it stays ≥140/90.`
-    );
-  }
-
-  if (hasFever && status.recentFever?.tempC != null) {
-    alerts.push(
-      `Postpartum fever logged (${formatTemp(
-        status.recentFever.tempC,
-        profile.tempUnit
-      )} at ${formatTimeShort(
-        status.recentFever.startedAt
-      )}). Temperatures ≥100.4°F (38.0°C) warrant calling your OB-GYN.`
     );
   }
 

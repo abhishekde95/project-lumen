@@ -5,7 +5,6 @@ export type HealthEventType =
   | "walk"
   | "sleep"
   | "pain"
-  | "temp"
   | "weight"
   | "bleeding"
   | "mood"
@@ -13,8 +12,6 @@ export type HealthEventType =
   | "note";
 
 export type VolumeUnit = "oz" | "ml";
-export type DistanceUnit = "mi" | "km";
-export type TempUnit = "F" | "C";
 export type WeightUnit = "lbs" | "kg";
 export type ThemeMode = "dark" | "light";
 
@@ -22,7 +19,6 @@ export type BpArm = "left" | "right";
 export type BpPosture = "sitting" | "lying";
 export type BpCategory = "normal" | "elevated" | "high" | "severe";
 
-export type WalkEffort = "easy" | "moderate" | "tired";
 export type SleepQuality = "restful" | "broken" | "nap";
 export type BleedingFlow = "spotting" | "light" | "moderate" | "heavy";
 
@@ -40,11 +36,9 @@ export interface HealthProfile {
   name: string;
   deliveryDate: string; // YYYY-MM-DD
   volumeUnit: VolumeUnit;
-  distanceUnit: DistanceUnit;
-  tempUnit: TempUnit;
   weightUnit: WeightUnit;
   waterGoalMl: number;
-  walkGoalMins: number;
+  stepGoal: number;
   sleepGoalHours: number;
   bpCheckTimes: string[];
   medications: MedicationScheduleItem[];
@@ -72,17 +66,13 @@ export interface HealthEvent {
   isBpMed?: boolean;
   // Water
   amountMl?: number;
-  // Walk
-  distanceKm?: number;
+  // Steps (stored under eventType === "walk" for Supabase schema compatibility)
   steps?: number;
-  effort?: WalkEffort;
   // Sleep
   sleepQuality?: SleepQuality;
   // Pain (0-10)
   painScore?: number;
   painSite?: string;
-  // Temperature (stored internally in Celsius)
-  tempC?: number;
   // Weight (stored internally in kg)
   weightKg?: number;
   // Bleeding / Lochia
@@ -114,13 +104,11 @@ export interface DailyHealthTrendPoint {
   bpMedsScheduled: number;
   otherMedsTaken: number;
   waterMl: number;
-  walkMins: number;
-  walkKm: number;
+  steps: number;
   daySleepHours: number;
   nightSleepHours: number;
   totalSleepHours: number;
   avgPain: number | null;
-  maxTempC: number | null;
   avgWeightKg: number | null;
   avgMood: number | null;
   bleedingCount: number;
@@ -143,7 +131,7 @@ export interface RhythmDayRow {
   dayKey: string;
   label: string;
   sleepBlocks: Array<{ startHour: number; endHour: number }>;
-  walkBlocks: Array<{ startHour: number; endHour: number }>;
+  stepHours: number[];
   bpMarkers: Array<{ hour: number; category: BpCategory }>;
   medHours: number[];
 }

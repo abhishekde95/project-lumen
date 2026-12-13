@@ -6,7 +6,7 @@ import {
   diffMinutes,
   formatDuration,
   formatSlotTime,
-  formatTemp,
+  formatSteps,
   formatTimeShort,
   formatVolume,
   MOOD_LABELS,
@@ -27,13 +27,14 @@ export function StatusHeader({ status, todaySummary, profile, nowMs }: Props) {
     100,
     Math.round((todaySummary.waterMl / Math.max(1, profile.waterGoalMl)) * 100)
   );
-  const walkPct = Math.min(
+  const stepPct = Math.min(
     100,
-    Math.round((todaySummary.walkMins / Math.max(1, profile.walkGoalMins)) * 100)
+    Math.round((todaySummary.steps / Math.max(1, profile.stepGoal)) * 100)
   );
 
-  const activeTimer = status.activeSleep ?? status.activeWalk;
-  const activeTimerMins = activeTimer ? diffMinutes(activeTimer.startedAt, nowMs) : 0;
+  const activeSleepMins = status.activeSleep
+    ? diffMinutes(status.activeSleep.startedAt, nowMs)
+    : 0;
 
   return (
     <section className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
@@ -113,11 +114,11 @@ export function StatusHeader({ status, todaySummary, profile, nowMs }: Props) {
         </div>
       </div>
 
-      {/* 3. Hydration & Walks */}
+      {/* 3. Hydration & Steps */}
       <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none">
         <div className="flex items-center justify-between text-xs font-medium text-sky-700 dark:text-sky-300">
           <span className="flex items-center gap-1.5">
-            <Droplets className="h-3.5 w-3.5" /> Water & Walks
+            <Droplets className="h-3.5 w-3.5" /> Water & Steps
           </span>
           <span className="text-[11px] text-slate-500 dark:text-slate-400">{waterPct}%</span>
         </div>
@@ -137,56 +138,43 @@ export function StatusHeader({ status, todaySummary, profile, nowMs }: Props) {
         </div>
         <div className="mt-2 flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-300">
           <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-300">
-            <Footprints className="h-3 w-3" /> Walk: {todaySummary.walkMins}m /{" "}
-            {profile.walkGoalMins}m
+            <Footprints className="h-3 w-3" /> {formatSteps(todaySummary.steps)} /{" "}
+            {formatSteps(profile.stepGoal)} steps
           </span>
-          <span className="text-slate-400">{walkPct}%</span>
+          <span className="text-slate-400">{stepPct}%</span>
         </div>
       </div>
 
-      {/* 4. Sleep / Active Timer & Latest Vitals */}
+      {/* 4. Sleep & Latest Vitals */}
       <div
         className={`rounded-2xl border p-3.5 shadow-sm dark:shadow-none ${
-          activeTimer
+          status.activeSleep
             ? "border-indigo-300 bg-indigo-50 dark:border-indigo-500/60 dark:bg-indigo-950/40"
             : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900/75"
         }`}
       >
         <div className="flex items-center justify-between text-xs font-medium text-indigo-700 dark:text-indigo-300">
           <span className="flex items-center gap-1.5">
-            {status.activeWalk && !status.activeSleep ? (
-              <Footprints className="h-3.5 w-3.5" />
-            ) : (
-              <Moon className="h-3.5 w-3.5" />
-            )}
-            {status.activeSleep
-              ? "Sleeping Now"
-              : status.activeWalk
-              ? "Walking Now"
-              : "Sleep & Check-In"}
+            <Moon className="h-3.5 w-3.5" />
+            {status.activeSleep ? "Sleeping Now" : "Sleep & Check-In"}
           </span>
-          {activeTimer && (
+          {status.activeSleep && (
             <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200">
               LIVE
             </span>
           )}
         </div>
         <div className="mt-1.5 text-xl font-bold text-slate-900 dark:text-white">
-          {activeTimer
-            ? formatDuration(activeTimerMins)
+          {status.activeSleep
+            ? formatDuration(activeSleepMins)
             : `${todaySummary.totalSleepHours}h / ${profile.sleepGoalHours}h`}
         </div>
         <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-          {activeTimer
-            ? `Started at ${formatTimeShort(activeTimer.startedAt)}`
+          {status.activeSleep
+            ? `Started at ${formatTimeShort(status.activeSleep.startedAt)}`
             : `Night ${todaySummary.nightSleepHours}h · Naps ${todaySummary.daySleepHours}h`}
         </div>
         <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] font-medium">
-          {status.latestTemp?.tempC != null && (
-            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-              {formatTemp(status.latestTemp.tempC, profile.tempUnit)}
-            </span>
-          )}
           {status.latestPain?.painScore != null && (
             <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
               Pain {status.latestPain.painScore}/10

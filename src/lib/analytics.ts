@@ -85,12 +85,10 @@ export function computeDailyHealthTrends(
     bpMedsTaken: number;
     otherMedsTaken: number;
     waterMl: number;
-    walkMins: number;
-    walkKm: number;
+    steps: number;
     daySleepHours: number;
     nightSleepHours: number;
     painVals: number[];
-    maxTempC: number | null;
     weightVals: number[];
     moodVals: number[];
     bleedingCount: number;
@@ -110,12 +108,10 @@ export function computeDailyHealthTrends(
       bpMedsTaken: 0,
       otherMedsTaken: 0,
       waterMl: 0,
-      walkMins: 0,
-      walkKm: 0,
+      steps: 0,
       daySleepHours: 0,
       nightSleepHours: 0,
       painVals: [],
-      maxTempC: null,
       weightVals: [],
       moodVals: [],
       bleedingCount: 0,
@@ -146,20 +142,6 @@ export function computeDailyHealthTrends(
       continue;
     }
 
-    if (ev.eventType === "walk") {
-      const endMs = ev.endedAt ? new Date(ev.endedAt).getTime() : now.getTime();
-      const dayKey = toLocalDayKey(new Date(startMs));
-      const acc = map.get(dayKey);
-      if (!acc) continue;
-      if (endMs > startMs) {
-        acc.walkMins += (endMs - startMs) / 60000;
-      }
-      if (ev.distanceKm && ev.distanceKm > 0) {
-        acc.walkKm += ev.distanceKm;
-      }
-      continue;
-    }
-
     const dayKey = toLocalDayKey(new Date(startMs));
     const acc = map.get(dayKey);
     if (!acc) continue;
@@ -175,10 +157,10 @@ export function computeDailyHealthTrends(
       else acc.otherMedsTaken += 1;
     } else if (ev.eventType === "water") {
       acc.waterMl += ev.amountMl ?? 0;
+    } else if (ev.eventType === "walk") {
+      acc.steps += ev.steps ?? 0;
     } else if (ev.eventType === "pain" && ev.painScore != null) {
       acc.painVals.push(ev.painScore);
-    } else if (ev.eventType === "temp" && ev.tempC != null) {
-      acc.maxTempC = acc.maxTempC == null ? ev.tempC : Math.max(acc.maxTempC, ev.tempC);
     } else if (ev.eventType === "weight" && ev.weightKg != null) {
       acc.weightVals.push(ev.weightKg);
     } else if (ev.eventType === "mood" && ev.moodScore != null) {
@@ -214,13 +196,11 @@ export function computeDailyHealthTrends(
       bpMedsScheduled: scheduledBpPerDay,
       otherMedsTaken: a.otherMedsTaken,
       waterMl: Math.round(a.waterMl),
-      walkMins: Math.round(a.walkMins),
-      walkKm: Math.round(a.walkKm * 100) / 100,
+      steps: Math.round(a.steps),
       daySleepHours: Math.round(a.daySleepHours * 10) / 10,
       nightSleepHours: Math.round(a.nightSleepHours * 10) / 10,
       totalSleepHours: Math.round(totalSleep * 10) / 10,
       avgPain: avg(a.painVals, 1),
-      maxTempC: a.maxTempC != null ? Math.round(a.maxTempC * 100) / 100 : null,
       avgWeightKg: avg(a.weightVals, 1),
       avgMood: avg(a.moodVals, 1),
       bleedingCount: a.bleedingCount,
@@ -265,7 +245,7 @@ export function computeBpReadingSeries(
     });
 }
 
-/** Builds a 24-hour rhythm strip showing sleep blocks, walk blocks, BP checks, and meds. */
+/** Builds a 24-hour rhythm strip showing sleep blocks, step logs, BP checks, and meds. */
 export function build24HourRecoveryRhythm(
   events: HealthEvent[],
   days: number,
@@ -279,7 +259,7 @@ export function build24HourRecoveryRhythm(
       dayKey: w.dayKey,
       label: w.label,
       sleepBlocks: [],
-      walkBlocks: [],
+      stepHours: [],
       bpMarkers: [],
       medHours: [],
     });
@@ -289,18 +269,16 @@ export function build24HourRecoveryRhythm(
     const startMs = new Date(ev.startedAt).getTime();
     if (Number.isNaN(startMs)) continue;
 
-    if (ev.eventType === "sleep" || ev.eventType === "walk") {
+    if (ev.eventType === "sleep") {
       const endMs = ev.endedAt ? new Date(ev.endedAt).getTime() : now.getTime();
       for (const w of windowDays) {
         const overlapStart = Math.max(startMs, w.startMs);
         const overlapEnd = Math.min(endMs, w.endMs);
         if (overlapEnd <= overlapStart) continue;
-        const block = {
+        rows.get(w.dayKey)?.sleepBlocks.push({
           startHour: (overlapStart - w.startMs) / 3600000,
           endHour: (overlapEnd - w.startMs) / 3600000,
-        };
-        if (ev.eventType === "sleep") rows.get(w.dayKey)?.sleepBlocks.push(block);
-        else rows.get(w.dayKey)?.walkBlocks.push(block);
+        });
       }
       continue;
     }
@@ -317,6 +295,8 @@ export function build24HourRecoveryRhythm(
       });
     } else if (ev.eventType === "medication" && ev.isBpMed) {
       row.medHours.push(hour);
+    } else if (ev.eventType === "walk" && (ev.steps ?? 0) > 0) {
+      row.stepHours.push(hour);
     }
   }
 

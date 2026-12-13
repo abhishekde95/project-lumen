@@ -15,18 +15,15 @@ import {
 } from "recharts";
 import {
   bpCategoryMeta,
-  cToF,
+  formatSteps,
   kgToLbs,
-  kmToMi,
   mlToOz,
 } from "@/lib/healthStatus";
 import { useLumenStore } from "@/lib/store";
 import type {
   BpReadingPoint,
   DailyHealthTrendPoint,
-  DistanceUnit,
   RhythmDayRow,
-  TempUnit,
   VolumeUnit,
   WeightUnit,
 } from "@/lib/types";
@@ -257,55 +254,40 @@ export function WaterBarChart({
   );
 }
 
-export function WalkBarChart({
+export function StepsBarChart({
   data,
-  unit,
-  goalMins,
-  mode,
+  stepGoal,
 }: {
   data: DailyHealthTrendPoint[];
-  unit: DistanceUnit;
-  goalMins: number;
-  mode: "mins" | "distance";
+  stepGoal: number;
 }) {
   const colors = useChartColors();
-  const chartData = data.map((d) => ({
-    ...d,
-    distDisplay: unit === "mi" ? kmToMi(d.walkKm) : d.walkKm,
-  }));
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white px-3 py-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none sm:p-4">
       <div className="mb-3 flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-          Daily Walks ({mode === "mins" ? "Minutes" : unit})
-        </h3>
+        <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Daily Steps</h3>
         <span className="text-[11px] text-slate-500 dark:text-slate-400">
-          {mode === "mins" ? `Goal: ${goalMins}m/day` : `${unit} / day`}
+          Goal: {formatSteps(stepGoal)} / day
         </span>
       </div>
       <div className="h-56 w-full sm:h-60">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={chartData} margin={CHART_MARGIN}>
+          <BarChart data={data} margin={CHART_MARGIN}>
             <CartesianGrid strokeDasharray="3 3" stroke={colors.grid} vertical={false} />
             <XAxis dataKey="label" tick={{ fill: colors.tick, fontSize: 11 }} />
-            <YAxis width={32} tick={{ fill: colors.tick, fontSize: 11 }} />
+            <YAxis width={42} tick={{ fill: colors.tick, fontSize: 11 }} />
             <Tooltip contentStyle={colors.tooltip} />
             <Legend wrapperStyle={{ fontSize: "11px" }} />
-            {mode === "mins" && goalMins > 0 && (
+            {stepGoal > 0 && (
               <ReferenceLine
-                y={goalMins}
+                y={stepGoal}
                 stroke="#10b981"
                 strokeDasharray="4 4"
                 strokeOpacity={0.8}
               />
             )}
-            <Bar
-              dataKey={mode === "mins" ? "walkMins" : "distDisplay"}
-              name={mode === "mins" ? "Walk Minutes" : `Distance (${unit})`}
-              fill="#10b981"
-              radius={[4, 4, 0, 0]}
-            />
+            <Bar dataKey="steps" name="Steps" fill="#10b981" radius={[4, 4, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -365,12 +347,10 @@ export function SleepBarChart({
 export function VitalsTrendChart({
   data,
   metric,
-  tempUnit,
   weightUnit,
 }: {
   data: DailyHealthTrendPoint[];
-  metric: "pain" | "mood" | "temp" | "weight";
-  tempUnit: TempUnit;
+  metric: "pain" | "mood" | "weight";
   weightUnit: WeightUnit;
 }) {
   const colors = useChartColors();
@@ -378,7 +358,6 @@ export function VitalsTrendChart({
     label: d.label,
     pain: d.avgPain,
     mood: d.avgMood,
-    temp: d.maxTempC != null ? (tempUnit === "F" ? cToF(d.maxTempC) : d.maxTempC) : null,
     weight:
       d.avgWeightKg != null
         ? weightUnit === "lbs"
@@ -394,28 +373,18 @@ export function VitalsTrendChart({
       title: "Daily Avg Pain Level (0–10)",
       color: "#f59e0b",
       domain: [0, 10] as [number, number],
-      refY: null as number | null,
       unitLabel: "0–10 scale",
     },
     mood: {
       title: "Daily Avg Mood Score (1–5)",
       color: "#8b5cf6",
       domain: [1, 5] as [number, number],
-      refY: null as number | null,
       unitLabel: "1–5 scale",
-    },
-    temp: {
-      title: `Daily Peak Temperature (°${tempUnit})`,
-      color: "#f97316",
-      domain: (tempUnit === "F" ? [96, 102] : [35.5, 39.5]) as [number, number],
-      refY: tempUnit === "F" ? 100.4 : 38.0,
-      unitLabel: tempUnit === "F" ? "Fever line: 100.4°F" : "Fever line: 38.0°C",
     },
     weight: {
       title: `Postpartum Weight (${weightUnit})`,
       color: "#06b6d4",
       domain: ["auto", "auto"] as ["auto", "auto"],
-      refY: null as number | null,
       unitLabel: weightUnit,
     },
   }[metric];
@@ -438,14 +407,6 @@ export function VitalsTrendChart({
               <XAxis dataKey="label" tick={{ fill: colors.tick, fontSize: 11 }} />
               <YAxis width={36} domain={meta.domain} tick={{ fill: colors.tick, fontSize: 11 }} />
               <Tooltip contentStyle={colors.tooltip} />
-              {meta.refY !== null && (
-                <ReferenceLine
-                  y={meta.refY}
-                  stroke="#f43f5e"
-                  strokeDasharray="4 4"
-                  strokeOpacity={0.8}
-                />
-              )}
               <Line
                 type="monotone"
                 dataKey={metric}
@@ -475,7 +436,7 @@ export function RecoveryRhythmChart({ rows }: { rows: RhythmDayRow[] }) {
             <span className="inline-block h-2.5 w-2.5 rounded-sm bg-indigo-500" /> Sleep
           </span>
           <span className="flex items-center gap-1">
-            <span className="inline-block h-2.5 w-2.5 rounded-sm bg-emerald-500" /> Walk
+            <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" /> Steps
           </span>
           <span className="flex items-center gap-1">
             <span className="inline-block h-2 w-2 rounded-full bg-rose-500" /> BP Check
@@ -512,17 +473,13 @@ export function RecoveryRhythmChart({ rows }: { rows: RhythmDayRow[] }) {
                   />
                 );
               })}
-              {row.walkBlocks.map((blk, i) => {
-                const left = (blk.startHour / 24) * 100;
-                const width = Math.max(1.2, ((blk.endHour - blk.startHour) / 24) * 100);
-                return (
-                  <div
-                    key={`w-${i}`}
-                    style={{ left: `${left}%`, width: `${width}%` }}
-                    className="absolute inset-y-0.5 rounded-sm bg-emerald-500/85"
-                  />
-                );
-              })}
+              {row.stepHours.map((hr, i) => (
+                <div
+                  key={`st-${i}`}
+                  style={{ left: `${(hr / 24) * 100}%` }}
+                  className="absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-500 ring-1 ring-white dark:ring-slate-950"
+                />
+              ))}
               {row.medHours.map((hr, i) => (
                 <div
                   key={`m-${i}`}

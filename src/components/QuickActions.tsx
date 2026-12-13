@@ -15,7 +15,6 @@ import {
   Smile,
   Square,
   StickyNote,
-  Thermometer,
   Timer,
 } from "lucide-react";
 import {
@@ -23,12 +22,11 @@ import {
   bpCategoryMeta,
   classifyBp,
   diffMinutes,
-  fToC,
   formatDuration,
   formatSlotTime,
+  formatSteps,
   formatTimeShort,
   lbsToKg,
-  miToKm,
   MOOD_LABELS,
   MOOD_TAGS,
   ozToMl,
@@ -45,7 +43,6 @@ import type {
   BpPosture,
   HealthEventType,
   SleepQuality,
-  WalkEffort,
 } from "@/lib/types";
 
 interface Props {
@@ -58,10 +55,9 @@ const PAST_TYPES: Array<{ type: HealthEventType; label: string }> = [
   { type: "bp", label: "BP" },
   { type: "medication", label: "Med" },
   { type: "water", label: "Water" },
-  { type: "walk", label: "Walk" },
+  { type: "walk", label: "Steps" },
   { type: "sleep", label: "Sleep" },
   { type: "pain", label: "Pain" },
-  { type: "temp", label: "Temp" },
   { type: "weight", label: "Weight" },
   { type: "bleeding", label: "Lochia" },
   { type: "mood", label: "Mood" },
@@ -74,11 +70,10 @@ export function QuickActions({ status, nowMs, onToast }: Props) {
     logBp,
     logMedication,
     logWater,
-    logQuickWalk,
-    startTimer,
+    logSteps,
+    startSleepTimer,
     stopTimer,
     logPain,
-    logTemp,
     logWeight,
     logBleeding,
     logMood,
@@ -108,6 +103,9 @@ export function QuickActions({ status, nowMs, onToast }: Props) {
   const [waterCustom, setWaterCustom] = useState(profile.volumeUnit === "oz" ? "16" : "500");
   const [waterTime, setWaterTime] = useState(() => toLocalDatetimeInput(Date.now()));
 
+  // Steps input
+  const [stepsInput, setStepsInput] = useState("");
+
   // Sleep quality preference for next timer
   const [sleepQuality, setSleepQuality] = useState<SleepQuality>("restful");
 
@@ -115,8 +113,7 @@ export function QuickActions({ status, nowMs, onToast }: Props) {
   const [selectedPainSite, setSelectedPainSite] = useState<string>("");
   const [bleedingClots, setBleedingClots] = useState(false);
 
-  // Temp, Weight, Mood state
-  const [tempInput, setTempInput] = useState("");
+  // Weight & Mood state
   const [weightInput, setWeightInput] = useState("");
   const [selectedMoodTags, setSelectedMoodTags] = useState<string[]>([]);
 
@@ -135,19 +132,16 @@ export function QuickActions({ status, nowMs, onToast }: Props) {
   const [pastMedDose, setPastMedDose] = useState("200 mg");
   const [pastMedIsBp, setPastMedIsBp] = useState(true);
   const [pastWater, setPastWater] = useState(profile.volumeUnit === "oz" ? "16" : "500");
-  const [pastWalkDist, setPastWalkDist] = useState("");
-  const [pastWalkEffort, setPastWalkEffort] = useState<WalkEffort>("easy");
+  const [pastSteps, setPastSteps] = useState("1500");
   const [pastSleepQuality, setPastSleepQuality] = useState<SleepQuality>("restful");
   const [pastPain, setPastPain] = useState("3");
   const [pastPainSite, setPastPainSite] = useState("");
-  const [pastTemp, setPastTemp] = useState(profile.tempUnit === "F" ? "98.4" : "36.9");
   const [pastWeight, setPastWeight] = useState("");
   const [pastBleeding, setPastBleeding] = useState<BleedingFlow>("light");
   const [pastClots, setPastClots] = useState(false);
   const [pastMood, setPastMood] = useState("4");
   const [pastNotes, setPastNotes] = useState("");
 
-  // 5-minute seated BP rest countdown timer
   useEffect(() => {
     if (restSecsLeft === null) return;
     if (restSecsLeft <= 0) {
@@ -165,7 +159,7 @@ export function QuickActions({ status, nowMs, onToast }: Props) {
       return;
     }
     const now = Date.now();
-    const offsetMins = type === "sleep" ? 120 : type === "walk" ? 20 : 0;
+    const offsetMins = type === "sleep" ? 120 : 0;
     setPastType(type);
     setPastStart(toLocalDatetimeInput(now - offsetMins * 60000));
     setPastEnd(toLocalDatetimeInput(now));
@@ -227,14 +221,13 @@ export function QuickActions({ status, nowMs, onToast }: Props) {
     onToast(`Logged ${val} ${profile.volumeUnit} water`);
   };
 
-  const handleTempSubmit = (e: React.FormEvent) => {
+  const handleStepsSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const num = Number(tempInput);
-    if (!(num > 30 && num < 115)) return;
-    const tempC = profile.tempUnit === "F" ? fToC(num) : num;
-    logTemp(tempC);
-    setTempInput("");
-    onToast(`Logged temperature ${num.toFixed(1)}°${profile.tempUnit}`);
+    const count = Math.round(Number(stepsInput));
+    if (!(count > 0 && count <= 100000)) return;
+    logSteps(count);
+    setStepsInput("");
+    onToast(`Logged ${formatSteps(count)} steps`);
   };
 
   const handleWeightSubmit = (e: React.FormEvent) => {
@@ -265,8 +258,7 @@ export function QuickActions({ status, nowMs, onToast }: Props) {
   const handlePastSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const startIso = new Date(pastStart).toISOString();
-    const isRange = pastType === "walk" || pastType === "sleep";
-    const endIso = isRange ? new Date(pastEnd).toISOString() : startIso;
+    const endIso = pastType === "sleep" ? new Date(pastEnd).toISOString() : startIso;
 
     if (pastType === "bp") {
       const s = Number(pastSys);
@@ -309,15 +301,13 @@ export function QuickActions({ status, nowMs, onToast }: Props) {
         source: "app",
       });
     } else if (pastType === "walk") {
-      const distNum = Number(pastWalkDist);
-      const distKm =
-        distNum > 0 ? (profile.distanceUnit === "mi" ? miToKm(distNum) : distNum) : undefined;
+      const count = Math.round(Number(pastSteps));
+      if (!(count > 0)) return;
       addPastEvent({
         eventType: "walk",
         startedAt: startIso,
-        endedAt: endIso,
-        distanceKm: distKm,
-        effort: pastWalkEffort,
+        endedAt: startIso,
+        steps: count,
         notes: pastNotes.trim() || undefined,
         source: "app",
       });
@@ -337,17 +327,6 @@ export function QuickActions({ status, nowMs, onToast }: Props) {
         endedAt: startIso,
         painScore: Math.max(0, Math.min(10, Number(pastPain) || 0)),
         painSite: pastPainSite || undefined,
-        notes: pastNotes.trim() || undefined,
-        source: "app",
-      });
-    } else if (pastType === "temp") {
-      const num = Number(pastTemp);
-      if (!(num > 30)) return;
-      addPastEvent({
-        eventType: "temp",
-        startedAt: startIso,
-        endedAt: startIso,
-        tempC: profile.tempUnit === "F" ? fToC(num) : num,
         notes: pastNotes.trim() || undefined,
         source: "app",
       });
@@ -394,7 +373,7 @@ export function QuickActions({ status, nowMs, onToast }: Props) {
 
     setPastOpen(false);
     setPastNotes("");
-    onToast(`Added manual ${pastType} entry`);
+    onToast(`Added manual ${pastType === "walk" ? "steps" : pastType} entry`);
   };
 
   const restDisplay =
@@ -767,13 +746,13 @@ export function QuickActions({ status, nowMs, onToast }: Props) {
         )}
       </div>
 
-      {/* 4. Walk + Sleep Row */}
+      {/* 4. Steps + Sleep Row */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {/* Walks */}
+        {/* Steps */}
         <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none">
           <div className="mb-2.5 flex items-center justify-between">
             <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
-              <Footprints className="h-3.5 w-3.5" /> Walks & Movement
+              <Footprints className="h-3.5 w-3.5" /> Daily Steps
             </span>
             <button
               type="button"
@@ -783,59 +762,42 @@ export function QuickActions({ status, nowMs, onToast }: Props) {
               <Plus className="h-3.5 w-3.5" /> Manual
             </button>
           </div>
-          {status.activeWalk ? (
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  deleteEvent(status.activeWalk!.id);
-                  onToast("Cancelled walk timer");
-                }}
-                className="rounded-xl border border-emerald-400 px-3 py-3 text-xs font-semibold text-emerald-800 active:scale-95 dark:border-emerald-400/40 dark:text-emerald-200"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  stopTimer(status.activeWalk!.id, { effort: "easy" });
-                  onToast("Logged completed walk");
-                }}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white active:scale-95 dark:bg-emerald-400 dark:text-slate-950"
-              >
-                <Square className="h-4 w-4 fill-current" /> Finish Walk (
-                {formatDuration(diffMinutes(status.activeWalk.startedAt, nowMs))})
-              </button>
+          <div className="space-y-2">
+            <div className="grid grid-cols-4 gap-1.5">
+              {[500, 1000, 2000, 3000].map((cnt) => (
+                <button
+                  key={cnt}
+                  type="button"
+                  onClick={() => {
+                    logSteps(cnt);
+                    onToast(`Logged +${formatSteps(cnt)} steps`);
+                  }}
+                  className="rounded-xl bg-emerald-100 py-2.5 text-xs font-semibold text-emerald-900 ring-1 ring-emerald-400/50 active:scale-95 dark:bg-emerald-500/15 dark:text-emerald-200 dark:ring-emerald-400/35"
+                >
+                  +{cnt >= 1000 ? `${cnt / 1000}k` : cnt}
+                </button>
+              ))}
             </div>
-          ) : (
-            <div className="space-y-2">
+            <form onSubmit={handleStepsSubmit} className="flex gap-1.5">
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={100000}
+                value={stepsInput}
+                onChange={(e) => setStepsInput(e.target.value)}
+                placeholder="Exact steps (e.g. 4200)"
+                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              />
               <button
-                type="button"
-                onClick={() => {
-                  startTimer("walk");
-                  onToast("Started walk timer");
-                }}
-                className="w-full rounded-xl bg-emerald-100 py-3 text-sm font-semibold text-emerald-900 ring-1 ring-emerald-400/60 active:scale-95 dark:bg-emerald-500/20 dark:text-emerald-200 dark:ring-emerald-400/40"
+                type="submit"
+                disabled={!stepsInput}
+                className="shrink-0 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white active:scale-95 disabled:opacity-40 dark:bg-emerald-400 dark:text-slate-950"
               >
-                Start Live Walk Timer
+                Log
               </button>
-              <div className="grid grid-cols-4 gap-1.5">
-                {[10, 15, 20, 30].map((mins) => (
-                  <button
-                    key={mins}
-                    type="button"
-                    onClick={() => {
-                      logQuickWalk({ durationMins: mins, effort: "easy" });
-                      onToast(`Logged ${mins}m walk`);
-                    }}
-                    className="rounded-lg border border-slate-200 bg-slate-50 py-1.5 text-xs font-semibold text-slate-700 hover:border-emerald-400 active:scale-95 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300"
-                  >
-                    +{mins}m
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+            </form>
+          </div>
         </div>
 
         {/* Sleep */}
@@ -899,7 +861,7 @@ export function QuickActions({ status, nowMs, onToast }: Props) {
               <button
                 type="button"
                 onClick={() => {
-                  startTimer("sleep", sleepQuality);
+                  startSleepTimer(sleepQuality);
                   onToast("Started sleep timer");
                 }}
                 className="w-full rounded-xl bg-indigo-100 py-3 text-sm font-semibold text-indigo-900 ring-1 ring-indigo-400/60 active:scale-95 dark:bg-indigo-500/20 dark:text-indigo-200 dark:ring-indigo-400/40"
@@ -927,7 +889,7 @@ export function QuickActions({ status, nowMs, onToast }: Props) {
         </div>
       </div>
 
-      {/* 5. First-Class Postpartum Check-In Cards: Pain & Bleeding + Temp, Weight & Mood */}
+      {/* 5. Postpartum Recovery Vitals: Pain & Bleeding + Weight & Mood */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         {/* Pain Level & Bleeding / Lochia */}
         <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none">
@@ -1031,62 +993,40 @@ export function QuickActions({ status, nowMs, onToast }: Props) {
           </div>
         </div>
 
-        {/* Temperature, Weight & Mood Score */}
+        {/* Weight & Mood Score */}
         <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900/75 dark:shadow-none">
-          {/* Temp + Weight row */}
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <form onSubmit={handleTempSubmit} className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-orange-700 dark:text-orange-300">
-                <span className="flex items-center gap-1.5">
-                  <Thermometer className="h-3.5 w-3.5" /> Temp (°{profile.tempUnit})
-                </span>
-              </div>
-              <div className="flex gap-1.5">
-                <input
-                  type="number"
-                  step="0.1"
-                  inputMode="decimal"
-                  value={tempInput}
-                  onChange={(e) => setTempInput(e.target.value)}
-                  placeholder={profile.tempUnit === "F" ? "98.6" : "37.0"}
-                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                />
-                <button
-                  type="submit"
-                  disabled={!tempInput}
-                  className="shrink-0 rounded-xl bg-orange-500 px-3 py-2 text-xs font-semibold text-white active:scale-95 disabled:opacity-40 dark:bg-orange-400 dark:text-slate-950"
-                >
-                  Log
-                </button>
-              </div>
-            </form>
-
-            <form onSubmit={handleWeightSubmit} className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-cyan-700 dark:text-cyan-300">
-                <span className="flex items-center gap-1.5">
-                  <Scale className="h-3.5 w-3.5" /> Weight ({profile.weightUnit})
-                </span>
-              </div>
-              <div className="flex gap-1.5">
-                <input
-                  type="number"
-                  step="0.1"
-                  inputMode="decimal"
-                  value={weightInput}
-                  onChange={(e) => setWeightInput(e.target.value)}
-                  placeholder={profile.weightUnit === "lbs" ? "155.0" : "70.3"}
-                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                />
-                <button
-                  type="submit"
-                  disabled={!weightInput}
-                  className="shrink-0 rounded-xl bg-cyan-600 px-3 py-2 text-xs font-semibold text-white active:scale-95 disabled:opacity-40 dark:bg-cyan-400 dark:text-slate-950"
-                >
-                  Log
-                </button>
-              </div>
-            </form>
-          </div>
+          <form onSubmit={handleWeightSubmit} className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-cyan-700 dark:text-cyan-300">
+              <span className="flex items-center gap-1.5">
+                <Scale className="h-3.5 w-3.5" /> Weight ({profile.weightUnit})
+              </span>
+              <button
+                type="button"
+                onClick={() => openPastEntry("weight")}
+                className="flex items-center gap-1 text-xs font-normal normal-case text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+              >
+                <Plus className="h-3.5 w-3.5" /> Manual
+              </button>
+            </div>
+            <div className="flex gap-1.5">
+              <input
+                type="number"
+                step="0.1"
+                inputMode="decimal"
+                value={weightInput}
+                onChange={(e) => setWeightInput(e.target.value)}
+                placeholder={profile.weightUnit === "lbs" ? "155.0" : "70.3"}
+                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              />
+              <button
+                type="submit"
+                disabled={!weightInput}
+                className="shrink-0 rounded-xl bg-cyan-600 px-4 py-2 text-xs font-semibold text-white active:scale-95 disabled:opacity-40 dark:bg-cyan-400 dark:text-slate-950"
+              >
+                Log
+              </button>
+            </div>
+          </form>
 
           <hr className="border-slate-200 dark:border-slate-800" />
 
@@ -1252,7 +1192,7 @@ export function QuickActions({ status, nowMs, onToast }: Props) {
 
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <label className="text-xs text-slate-600 dark:text-slate-400">
-              {pastType === "walk" || pastType === "sleep" ? "Start Time" : "Time"}
+              {pastType === "sleep" ? "Start Time" : "Time"}
               <input
                 type="datetime-local"
                 value={pastStart}
@@ -1261,7 +1201,7 @@ export function QuickActions({ status, nowMs, onToast }: Props) {
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
               />
             </label>
-            {(pastType === "walk" || pastType === "sleep") && (
+            {pastType === "sleep" && (
               <label className="text-xs text-slate-600 dark:text-slate-400">
                 End Time
                 <input
@@ -1347,25 +1287,16 @@ export function QuickActions({ status, nowMs, onToast }: Props) {
           )}
 
           {pastType === "walk" && (
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="number"
-                step="0.1"
-                value={pastWalkDist}
-                onChange={(e) => setPastWalkDist(e.target.value)}
-                placeholder={`Distance (${profile.distanceUnit}, opt)`}
-                className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
-              />
-              <select
-                value={pastWalkEffort}
-                onChange={(e) => setPastWalkEffort(e.target.value as WalkEffort)}
-                className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
-              >
-                <option value="easy">Easy pace</option>
-                <option value="moderate">Moderate pace</option>
-                <option value="tired">Felt tired</option>
-              </select>
-            </div>
+            <input
+              type="number"
+              min={1}
+              max={100000}
+              required
+              value={pastSteps}
+              onChange={(e) => setPastSteps(e.target.value)}
+              placeholder="Number of steps (e.g. 2500)"
+              className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+            />
           )}
 
           {pastType === "sleep" && (
@@ -1400,18 +1331,6 @@ export function QuickActions({ status, nowMs, onToast }: Props) {
                 className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
               />
             </div>
-          )}
-
-          {pastType === "temp" && (
-            <input
-              type="number"
-              step="0.1"
-              required
-              value={pastTemp}
-              onChange={(e) => setPastTemp(e.target.value)}
-              placeholder={`Temperature (°${profile.tempUnit})`}
-              className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
-            />
           )}
 
           {pastType === "weight" && (

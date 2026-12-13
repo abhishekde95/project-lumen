@@ -13,14 +13,12 @@ import {
   bleedingFlowLabel,
   bpCategoryMeta,
   classifyBp,
-  formatDistance,
   formatSlotTime,
-  formatTemp,
+  formatSteps,
   formatTimeShort,
   formatVolume,
   formatWeight,
   getPostpartumDay,
-  isFeverTemp,
   mlToOz,
   MOOD_LABELS,
 } from "@/lib/healthStatus";
@@ -68,7 +66,6 @@ export default function CheckupReportPage() {
       filteredEvents.filter(
         (e) =>
           (e.eventType === "symptom" && e.isWarningSign) ||
-          (e.eventType === "temp" && isFeverTemp(e.tempC)) ||
           (e.eventType === "bleeding" && e.bleedingFlow === "heavy" && e.hasClots)
       ),
     [filteredEvents]
@@ -112,7 +109,7 @@ export default function CheckupReportPage() {
         d.bpCount > 0 ||
         d.bpMedsTaken > 0 ||
         d.waterMl > 0 ||
-        d.walkMins > 0 ||
+        d.steps > 0 ||
         d.totalSleepHours > 0
     );
     const denom = Math.max(1, activeDays.length);
@@ -123,7 +120,7 @@ export default function CheckupReportPage() {
       bpMedsExpected > 0 ? Math.min(100, Math.round((bpMedsTaken / bpMedsExpected) * 100)) : null;
 
     const avgWaterMl = dailySummary.reduce((a, d) => a + d.waterMl, 0) / denom;
-    const avgWalkMins = Math.round(dailySummary.reduce((a, d) => a + d.walkMins, 0) / denom);
+    const avgSteps = Math.round(dailySummary.reduce((a, d) => a + d.steps, 0) / denom);
     const avgSleepHrs =
       Math.round((dailySummary.reduce((a, d) => a + d.totalSleepHours, 0) / denom) * 10) / 10;
 
@@ -132,10 +129,6 @@ export default function CheckupReportPage() {
       painEvents.length > 0
         ? (painEvents.reduce((a, e) => a + e.painScore!, 0) / painEvents.length).toFixed(1)
         : null;
-
-    const tempEvents = filteredEvents.filter((e) => e.eventType === "temp" && e.tempC != null);
-    const peakTempC =
-      tempEvents.length > 0 ? Math.max(...tempEvents.map((e) => e.tempC!)) : null;
 
     const latestWeight =
       filteredEvents.find((e) => e.eventType === "weight" && e.weightKg != null) ?? null;
@@ -162,10 +155,9 @@ export default function CheckupReportPage() {
         profile.volumeUnit === "oz"
           ? `${mlToOz(avgWaterMl)} oz/day`
           : `${Math.round(avgWaterMl)} ml/day`,
-      avgWalkMins,
+      avgSteps,
       avgSleepHrs,
       avgPain,
-      peakTempC,
       latestWeight,
       latestBleeding,
       avgMood,
@@ -209,13 +201,11 @@ export default function CheckupReportPage() {
         : []),
       "",
       `DAILY RECOVERY AVERAGES:`,
-      `- Water: ${stats.avgWater} | Walks: ${stats.avgWalkMins} min/day | Sleep: ${stats.avgSleepHrs} hrs/day`,
+      `- Water: ${stats.avgWater} | Steps: ${formatSteps(stats.avgSteps)}/day | Sleep: ${stats.avgSleepHrs} hrs/day`,
       `- Pain avg: ${stats.avgPain ? `${stats.avgPain}/10` : "—"} | Mood avg: ${
         stats.avgMood ? `${stats.avgMood}/5` : "—"
       }`,
-      `- Peak Temp: ${
-        stats.peakTempC != null ? formatTemp(stats.peakTempC, profile.tempUnit) : "—"
-      } | Latest Weight: ${
+      `- Latest Weight: ${
         stats.latestWeight?.weightKg != null
           ? formatWeight(stats.latestWeight.weightKg, profile.weightUnit)
           : "—"
@@ -233,9 +223,9 @@ export default function CheckupReportPage() {
       for (const ev of warningEvents.slice(0, 10)) {
         const dt = `${new Date(ev.startedAt).toLocaleDateString()} ${formatTimeShort(ev.startedAt)}`;
         if (ev.eventType === "symptom") {
-          lines.push(`- ${dt}: ${(ev.symptomTags ?? []).join(", ")}${ev.notes ? ` — ${ev.notes}` : ""}`);
-        } else if (ev.eventType === "temp") {
-          lines.push(`- ${dt}: Fever ${formatTemp(ev.tempC, profile.tempUnit)}`);
+          lines.push(
+            `- ${dt}: ${(ev.symptomTags ?? []).join(", ")}${ev.notes ? ` — ${ev.notes}` : ""}`
+          );
         } else if (ev.eventType === "bleeding") {
           lines.push(`- ${dt}: Heavy bleeding with clots`);
         }
@@ -280,10 +270,9 @@ export default function CheckupReportPage() {
       "med_dose",
       "is_bp_med",
       "water",
-      "walk_distance",
+      "steps",
       "pain_score",
       "pain_site",
-      "temperature",
       "weight",
       "bleeding_flow",
       "has_clots",
@@ -296,7 +285,7 @@ export default function CheckupReportPage() {
     const rows = filteredEvents.map((e) => [
       e.startedAt,
       e.endedAt ?? "",
-      e.eventType,
+      e.eventType === "walk" ? "steps" : e.eventType,
       e.systolic ?? "",
       e.diastolic ?? "",
       e.pulse ?? "",
@@ -306,10 +295,9 @@ export default function CheckupReportPage() {
       JSON.stringify(e.medDose ?? ""),
       e.isBpMed != null ? String(e.isBpMed) : "",
       e.amountMl ? formatVolume(e.amountMl, profile.volumeUnit) : "",
-      e.distanceKm ? formatDistance(e.distanceKm, profile.distanceUnit) : "",
+      e.steps ?? "",
       e.painScore ?? "",
       JSON.stringify(e.painSite ?? ""),
-      e.tempC != null ? formatTemp(e.tempC, profile.tempUnit) : "",
       e.weightKg != null ? formatWeight(e.weightKg, profile.weightUnit) : "",
       e.bleedingFlow ?? "",
       e.hasClots != null ? String(e.hasClots) : "",
@@ -446,7 +434,9 @@ export default function CheckupReportPage() {
           <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-950/70">
             <div className="text-[11px] text-slate-500 dark:text-slate-400">BP Medication</div>
             <div className="mt-0.5 text-base font-bold text-teal-700 dark:text-teal-300">
-              {stats.adherencePct != null ? `${stats.adherencePct}% adherence` : `${stats.bpMedsTaken} doses`}
+              {stats.adherencePct != null
+                ? `${stats.adherencePct}% adherence`
+                : `${stats.bpMedsTaken} doses`}
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400">
               {activeBpMeds.length > 0
@@ -461,23 +451,17 @@ export default function CheckupReportPage() {
               {stats.avgWater}
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400">
-              Walk {stats.avgWalkMins}m · Sleep {stats.avgSleepHrs}h
+              {formatSteps(stats.avgSteps)} steps · Sleep {stats.avgSleepHrs}h
             </div>
           </div>
         </div>
 
         {/* Recovery Vitals Row */}
-        <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-5">
+        <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
           <div className="rounded-lg border border-slate-200 px-2.5 py-2 dark:border-slate-800">
             <span className="text-slate-500 dark:text-slate-400">Avg Pain: </span>
             <strong className="text-slate-900 dark:text-white">
               {stats.avgPain ? `${stats.avgPain}/10` : "—"}
-            </strong>
-          </div>
-          <div className="rounded-lg border border-slate-200 px-2.5 py-2 dark:border-slate-800">
-            <span className="text-slate-500 dark:text-slate-400">Peak Temp: </span>
-            <strong className="text-slate-900 dark:text-white">
-              {stats.peakTempC != null ? formatTemp(stats.peakTempC, profile.tempUnit) : "—"}
             </strong>
           </div>
           <div className="rounded-lg border border-slate-200 px-2.5 py-2 dark:border-slate-800">
@@ -509,7 +493,7 @@ export default function CheckupReportPage() {
         </div>
       </section>
 
-      {/* Flagged Warning Symptoms / Fever / Clots */}
+      {/* Flagged Warning Symptoms / Clots */}
       {warningEvents.length > 0 && (
         <section className="rounded-2xl border border-rose-300 bg-rose-50 p-4 dark:border-rose-500/40 dark:bg-rose-950/30">
           <h3 className="flex items-center gap-1.5 text-sm font-semibold text-rose-900 dark:text-rose-200">
@@ -521,8 +505,6 @@ export default function CheckupReportPage() {
                 <span>
                   {ev.eventType === "symptom"
                     ? `${(ev.symptomTags ?? []).join(", ")}${ev.notes ? ` — ${ev.notes}` : ""}`
-                    : ev.eventType === "temp"
-                    ? `Fever: ${formatTemp(ev.tempC, profile.tempUnit)}`
                     : "Heavy bleeding with clots"}
                 </span>
                 <span className="shrink-0 opacity-75">

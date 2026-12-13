@@ -9,7 +9,12 @@ import { StatusHeader } from "@/components/StatusHeader";
 import { SupabaseAuthModal } from "@/components/SupabaseAuthModal";
 import { TimelineList } from "@/components/TimelineList";
 import { getTodayHealthSummary, toLocalDayKey } from "@/lib/analytics";
-import { computeDashboardStatus, formatVolume, getPostpartumDay } from "@/lib/healthStatus";
+import {
+  computeDashboardStatus,
+  formatSteps,
+  formatVolume,
+  getPostpartumDay,
+} from "@/lib/healthStatus";
 import { useLumenStore } from "@/lib/store";
 
 export default function TodayPage() {
@@ -193,7 +198,7 @@ export default function TodayPage() {
       )}
 
       {/* Postpartum Clinical Safety Banner (conditional) */}
-      <RecoveryAlertBanner status={status} profile={profile} />
+      <RecoveryAlertBanner status={status} />
 
       {/* First-run helper banner */}
       {events.length === 0 && (
@@ -204,7 +209,7 @@ export default function TodayPage() {
                 Welcome to Project Lumen
               </h2>
               <p className="mt-1 text-xs text-slate-700 dark:text-slate-300">
-                Track blood pressure, BP medications, water, walks, sleep, and postpartum recovery
+                Track blood pressure, BP medications, water, steps, sleep, and postpartum recovery
                 vitals in seconds—or load 10 days of sample history to preview Trends and the
                 OB-GYN Checkup Report.
               </p>
@@ -255,9 +260,9 @@ export default function TodayPage() {
           </div>
         </div>
         <div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">Walks Today</div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400">Steps Today</div>
           <div className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
-            {todaySummary.walkMins} mins
+            {formatSteps(todaySummary.steps)}
           </div>
         </div>
         <div>
