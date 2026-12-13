@@ -63,18 +63,39 @@ npm run dev
 ```
 Open `http://localhost:3000` on your computer (or `http://<your-mac-ip>:3000` on your phone over the same Wi-Fi).
 
-### 2. Enable Private Supabase Cloud Sync (Optional)
+### 2. Enable Private Supabase Sign-In & Cloud Sync (Optional)
 1. Create a free project at [supabase.com](https://supabase.com).
 2. Open the **SQL Editor** and run [`supabase/schema.sql`](./supabase/schema.sql).
-3. In **Authentication → Users**, create accounts for authorized family members (and optionally disable public signups).
+3. In **Authentication → Users**, create accounts for authorized family members (and optionally disable public signups under **Authentication → Sign In / Providers**).
 4. Authorize those emails for your profile UUID by running the `INSERT INTO public.profile_members` snippet at the bottom of [`supabase/schema.sql`](./supabase/schema.sql).
 5. Copy [`.env.example`](./.env.example) to `.env.local` and paste your `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
-6. Open **Settings** on each device and sign in. Unauthenticated visitors remain in private Local Device Mode.
+6. Tap **Sign In** on the **Today** header (or in **Settings**) using Email + Password or Magic Link. Signing in on a second phone automatically discovers your authorized profile from `public.profile_members` and syncs in real time. Unauthenticated visitors remain in private Local Device Mode.
 
-### 3. Install on Your Phone (No App Store Needed)
-1. Deploy to **Vercel** (`npx vercel --prod`).
-2. Open the deployed HTTPS URL in **Chrome** (Android/Pixel) or **Safari** (iOS).
-3. Tap **⋮ → Add to Home screen → Install** (or **Share → Add to Home Screen** on iOS).
+### 3. Deploy to Vercel & Install on Your Phone (No App Store Needed)
+
+Project Lumen includes a pre-configured [`vercel.json`](./vercel.json) with PWA service-worker cache headers and security headers.
+
+#### Option A: Deploy via Vercel CLI
+```sh
+cd "Project Lumen"
+npx vercel
+```
+Add your Supabase environment variables for production:
+```sh
+npx vercel env add NEXT_PUBLIC_SUPABASE_URL production
+npx vercel env add NEXT_PUBLIC_SUPABASE_ANON_KEY production
+npx vercel --prod
+```
+
+#### Option B: Deploy via Vercel Dashboard (GitHub)
+1. Push this repository to a private GitHub repo.
+2. Import the repo at [vercel.com/new](https://vercel.com/new) (Next.js is auto-detected).
+3. Under **Environment Variables**, add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` (if using cloud sync), then click **Deploy**.
+4. In Supabase **Authentication → URL Configuration**, add your Vercel URL (`https://your-app.vercel.app`) to **Site URL** and **Redirect URLs** (required if using Magic Link sign-in).
+
+#### Install as a Home-Screen App
+1. Open your deployed HTTPS URL in **Chrome** (Android/Pixel) or **Safari** (iOS).
+2. Tap **⋮ → Add to Home screen → Install** (or **Share → Add to Home Screen** on iOS).
 
 ---
 

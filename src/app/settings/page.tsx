@@ -9,6 +9,7 @@ import {
   Lock,
   LogIn,
   LogOut,
+  Mail,
   Moon,
   Pill,
   Plus,
@@ -43,8 +44,10 @@ export default function SettingsPage() {
     supabaseConfigured,
     supabaseUserEmail,
     supabaseActive,
+    membershipStatus,
     syncStatus,
     signInSupabase,
+    sendMagicLinkSupabase,
     signOutSupabase,
     updateProfile,
     switchProfileId,
@@ -56,10 +59,12 @@ export default function SettingsPage() {
   const [savedNotice, setSavedNotice] = useState(false);
   const [joinIdInput, setJoinIdInput] = useState("");
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [authMode, setAuthMode] = useState<"password" | "magic">("password");
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [magicSent, setMagicSent] = useState(false);
 
   // Add medication form
   const [newMedName, setNewMedName] = useState("");
@@ -70,16 +75,32 @@ export default function SettingsPage() {
   const handleSupabaseSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
+    setMagicSent(false);
     setAuthBusy(true);
-    const res = await signInSupabase(authEmail, authPassword);
-    setAuthBusy(false);
-    if (res.ok) {
-      setAuthPassword("");
-      setSyncNotice("Signed in — syncing with cloud.");
+    if (authMode === "password") {
+      const res = await signInSupabase(authEmail, authPassword);
+      setAuthBusy(false);
+      if (res.ok) {
+        setAuthPassword("");
+        setSyncNotice("Signed in — syncing with cloud.");
+      } else {
+        setAuthError(res.error ?? "Sign-in failed.");
+      }
     } else {
-      setAuthError(res.error ?? "Sign-in failed.");
+      const res = await sendMagicLinkSupabase(authEmail);
+      setAuthBusy(false);
+      if (res.ok) {
+        setMagicSent(true);
+        setSyncNotice(`Magic sign-in link sent to ${authEmail}.`);
+      } else {
+        setAuthError(res.error ?? "Could not send sign-in link.");
+      }
     }
   };
+
+  const allowlistSql = `INSERT INTO public.profile_members (profile_id, email)\nVALUES ('${profile.id}', '${
+    supabaseUserEmail ?? "mom@example.com"
+  }')\nON CONFLICT DO NOTHING;`;
 
   const handleAddMedication = (e: React.FormEvent) => {
     e.preventDefault();
@@ -381,8 +402,45 @@ export default function SettingsPage() {
             onSubmit={handleSupabaseSignIn}
             className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs dark:border-slate-800 dark:bg-slate-950/70"
           >
-            <div className="font-semibold text-slate-800 dark:text-slate-200">Member Sign In</div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-semibold text-slate-800 dark:text-slate-200">
+                Supabase Member Sign In
+              </div>
+              <div className="flex rounded-lg bg-slate-200/80 p-0.5 text-[11px] dark:bg-slate-900">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode("password");
+                    setAuthError(null);
+                    setMagicSent(false);
+                  }}
+                  className={`rounded-md px-2 py-0.5 font-semibold ${
+                    authMode === "password"
+                      ? "bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white"
+                      : "text-slate-600 dark:text-slate-400"
+                  }`}
+                >
+                  Password
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode("magic");
+                    setAuthError(null);
+                    setMagicSent(false);
+                  }}
+                  className={`rounded-md px-2 py-0.5 font-semibold ${
+                    authMode === "magic"
+                      ? "bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white"
+                      : "text-slate-600 dark:text-slate-400"
+                  }`}
+                >
+                  Magic Link
+                </button>
+              </div>
+            </div>
+
+            <div className={`grid grid-cols-1 gap-2 ${authMode === "password" ? "sm:grid-cols-2" : ""}`}>
               <input
                 type="email"
                 required
@@ -392,19 +450,26 @@ export default function SettingsPage() {
                 placeholder="Authorized email"
                 className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
               />
-              <input
-                type="password"
-                required
-                autoComplete="current-password"
-                value={authPassword}
-                onChange={(e) => setAuthPassword(e.target.value)}
-                placeholder="Password"
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-              />
+              {authMode === "password" && (
+                <input
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={authPassword}
+                  onChange={(e) => setAuthPassword(e.target.value)}
+                  placeholder="Password"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                />
+              )}
             </div>
             {authError && (
               <p className="text-[11px] font-medium text-rose-700 dark:text-rose-300">
                 {authError}
+              </p>
+            )}
+            {magicSent && (
+              <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                Check your inbox and open the sign-in link on this device.
               </p>
             )}
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -416,10 +481,43 @@ export default function SettingsPage() {
                 disabled={authBusy}
                 className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50 dark:bg-emerald-500 dark:text-slate-950"
               >
-                <LogIn className="h-3.5 w-3.5" /> {authBusy ? "Signing in..." : "Sign In"}
+                {authMode === "password" ? (
+                  <>
+                    <LogIn className="h-3.5 w-3.5" /> {authBusy ? "Signing in..." : "Sign In"}
+                  </>
+                ) : (
+                  <>
+                    <Mail className="h-3.5 w-3.5" /> {authBusy ? "Sending..." : "Send Link"}
+                  </>
+                )}
               </button>
             </div>
           </form>
+        )}
+
+        {supabaseActive && membershipStatus === "unlinked" && (
+          <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs dark:border-amber-500/40 dark:bg-amber-950/30">
+            <div className="font-semibold text-amber-900 dark:text-amber-200">
+              Authorize this email in Supabase SQL Editor
+            </div>
+            <p className="text-[11px] text-amber-800 dark:text-amber-300">
+              Run this SQL snippet once so Row-Level Security grants{" "}
+              <strong>{supabaseUserEmail}</strong> access to this profile:
+            </p>
+            <pre className="overflow-x-auto rounded-lg bg-slate-900 p-2.5 font-mono text-[11px] text-teal-200">
+              {allowlistSql}
+            </pre>
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard?.writeText(allowlistSql);
+                setSyncNotice("Copied SQL allowlist snippet.");
+              }}
+              className="flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950"
+            >
+              <Copy className="h-3 w-3" /> Copy SQL
+            </button>
+          </div>
         )}
 
         <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs dark:border-slate-800 dark:bg-slate-950/70">
@@ -489,6 +587,32 @@ export default function SettingsPage() {
           {syncNotice && (
             <p className="text-[11px] text-emerald-700 dark:text-emerald-300">{syncNotice}</p>
           )}
+
+          <details className="pt-1 text-[11px] text-slate-500 dark:text-slate-400">
+            <summary className="cursor-pointer font-medium text-slate-700 dark:text-slate-300">
+              One-time Supabase & Vercel deployment setup steps
+            </summary>
+            <ol className="mt-1.5 list-decimal space-y-1.5 pl-4">
+              <li>
+                Create a free project at <strong className="text-slate-800 dark:text-slate-200">supabase.com</strong>{" "}
+                and run <code className="font-mono">supabase/schema.sql</code> in the SQL Editor.
+              </li>
+              <li>
+                In <strong className="text-slate-800 dark:text-slate-200">Authentication → Users</strong>,
+                create accounts for Mom / Partner (and optionally disable public signups).
+              </li>
+              <li>
+                Authorize those emails by running the <code className="font-mono">INSERT INTO public.profile_members</code>{" "}
+                query with your Sync ID (<code className="font-mono">{profile.id}</code>). Once authorized, signing in on a second phone auto-links this profile.
+              </li>
+              <li>
+                In <strong className="text-slate-800 dark:text-slate-200">Vercel → Project Settings → Environment Variables</strong>{" "}
+                (or local <code className="font-mono">.env.local</code>), add{" "}
+                <code className="font-mono">NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
+                <code className="font-mono">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>, then redeploy.
+              </li>
+            </ol>
+          </details>
         </div>
       </section>
 

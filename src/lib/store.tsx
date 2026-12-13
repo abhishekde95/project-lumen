@@ -98,8 +98,10 @@ interface LumenContextValue {
   supabaseConfigured: boolean;
   supabaseUserEmail: string | null;
   supabaseActive: boolean;
+  membershipStatus: "unknown" | "authorized" | "unlinked";
   syncStatus: string | null;
   signInSupabase: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  sendMagicLinkSupabase: (email: string) => Promise<{ ok: boolean; error?: string }>;
   signOutSupabase: () => Promise<void>;
   updateProfile: (patch: Partial<HealthProfile>) => void;
   switchProfileId: (newProfileId: string, moveLocalEvents: boolean) => boolean;
@@ -520,6 +522,9 @@ export function LumenProvider({ children }: { children: React.ReactNode }) {
   const [syncStatus, setSyncStatus] = useState<string | null>(null);
   const [tombstones, setTombstones] = useState<Record<string, string>>({});
   const [supabaseUserEmail, setSupabaseUserEmail] = useState<string | null>(null);
+  const [membershipStatus, setMembershipStatus] = useState<"unknown" | "authorized" | "unlinked">(
+    "unknown"
+  );
   const [authChecked, setAuthChecked] = useState<boolean>(() => !getSupabaseClient());
 
   const supabase = getSupabaseClient();
@@ -702,13 +707,84 @@ export function LumenProvider({ children }: { children: React.ReactNode }) {
     [supabase]
   );
 
+  const sendMagicLinkSupabase = useCallback(
+    async (email: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!supabase) {
+        return { ok: false, error: "Supabase is not configured on this deployment." };
+      }
+      const cleanedEmail = email.trim();
+      if (!cleanedEmail) {
+        return { ok: false, error: "Enter your authorized email address." };
+      }
+      const redirectTo = typeof window !== "undefined" ? window.location.origin : undefined;
+      const { error } = await supabase.auth.signInWithOtp({
+        email: cleanedEmail,
+        options: {
+          shouldCreateUser: false,
+          emailRedirectTo: redirectTo,
+        },
+      });
+      if (error) {
+        return { ok: false, error: error.message };
+      }
+      return { ok: true };
+    },
+    [supabase]
+  );
+
   const signOutSupabase = useCallback(async () => {
     if (!supabase) return;
     await supabase.auth.signOut();
     supabaseUserEmailRef.current = null;
     setSupabaseUserEmail(null);
+    setMembershipStatus("unknown");
     setSyncStatus(null);
   }, [supabase]);
+
+  // Discover authorized profile_id(s) from public.profile_members upon sign-in
+  useEffect(() => {
+    if (!ready || !authChecked || !supabase || !supabaseUserEmail) {
+      if (!supabaseUserEmail) setMembershipStatus("unknown");
+      return;
+    }
+
+    let cancelled = false;
+    void supabase
+      .from("profile_members")
+      .select("profile_id")
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error) {
+          setMembershipStatus("unknown");
+          return;
+        }
+        const ids = (data ?? [])
+          .map((row) => String(row.profile_id))
+          .filter((id) => UUID_RE.test(id));
+        if (ids.length === 0) {
+          setMembershipStatus("unlinked");
+          setSyncStatus(
+            "Signed in, but this email is not yet linked in public.profile_members (see Settings)."
+          );
+          return;
+        }
+        setMembershipStatus("authorized");
+        if (!ids.includes(profileRef.current.id)) {
+          const matchedId = ids[0];
+          const updatedProfile = { ...profileRef.current, id: matchedId };
+          profileRef.current = updatedProfile;
+          setProfile(updatedProfile);
+          syncedIdsRef.current = new Set();
+          dirtyEditIdsRef.current = new Set();
+          persistSyncedIds(syncedIdsRef.current);
+          setEvents([]);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, authChecked, supabase, supabaseUserEmail, persistSyncedIds]);
 
   const pushEventsInChunks = useCallback(
     async (items: HealthEvent[]): Promise<{ ok: boolean; uploadedIds: Set<string> }> => {
@@ -1414,8 +1490,10 @@ export function LumenProvider({ children }: { children: React.ReactNode }) {
         supabaseConfigured,
         supabaseUserEmail,
         supabaseActive,
+        membershipStatus,
         syncStatus,
         signInSupabase,
+        sendMagicLinkSupabase,
         signOutSupabase,
         updateProfile,
         switchProfileId,

@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Sparkles, UserCheck } from "lucide-react";
+import { AlertTriangle, Cloud, LogIn, Sparkles, UserCheck } from "lucide-react";
 import { QuickActions } from "@/components/QuickActions";
 import { RecoveryAlertBanner } from "@/components/RecoveryAlertBanner";
 import { StatusHeader } from "@/components/StatusHeader";
+import { SupabaseAuthModal } from "@/components/SupabaseAuthModal";
 import { TimelineList } from "@/components/TimelineList";
 import { getTodayHealthSummary, toLocalDayKey } from "@/lib/analytics";
 import { computeDashboardStatus, formatVolume, getPostpartumDay } from "@/lib/healthStatus";
@@ -16,7 +17,9 @@ export default function TodayPage() {
     ready,
     profile,
     events,
+    supabaseConfigured,
     supabaseActive,
+    membershipStatus,
     syncStatus,
     syncNow,
     updateProfile,
@@ -25,6 +28,7 @@ export default function TodayPage() {
 
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [toast, setToast] = useState<string | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
 
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 15000);
@@ -93,22 +97,68 @@ export default function TodayPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            const nextActive = profile.partnerName?.trim() || "Partner";
-            const nextPartner = profile.loggerName.trim() || "Mom";
-            updateProfile({
-              loggerName: nextActive,
-              partnerName: nextPartner,
-            });
-          }}
-          className="flex shrink-0 items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:shadow-none"
-        >
-          <UserCheck className="h-3.5 w-3.5 text-teal-600 dark:text-teal-300" />
-          {profile.loggerName}
-        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {supabaseConfigured && !supabaseActive && (
+            <button
+              type="button"
+              onClick={() => setAuthModalOpen(true)}
+              className="flex items-center gap-1.5 rounded-full bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm active:scale-95 dark:bg-teal-400 dark:text-slate-950"
+            >
+              <LogIn className="h-3.5 w-3.5" />
+              Sign In
+            </button>
+          )}
+          {supabaseActive && (
+            <Link
+              href="/settings"
+              title="Supabase Cloud Sync Active"
+              className="flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-200"
+            >
+              <Cloud className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Synced</span>
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              const nextActive = profile.partnerName?.trim() || "Partner";
+              const nextPartner = profile.loggerName.trim() || "Mom";
+              updateProfile({
+                loggerName: nextActive,
+                partnerName: nextPartner,
+              });
+            }}
+            className="flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:shadow-none"
+          >
+            <UserCheck className="h-3.5 w-3.5 text-teal-600 dark:text-teal-300" />
+            {profile.loggerName}
+          </button>
+        </div>
       </header>
+
+      {/* Unlinked Supabase member notice */}
+      {supabaseActive && membershipStatus === "unlinked" && (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs dark:border-amber-500/40 dark:bg-amber-950/30">
+          <div className="flex items-start justify-between gap-2.5">
+            <div className="space-y-1">
+              <div className="font-semibold text-amber-900 dark:text-amber-200">
+                Finish Linking Your Supabase Account
+              </div>
+              <p className="text-amber-800/90 dark:text-amber-300/90">
+                You are signed in, but your email isn&apos;t in{" "}
+                <code className="font-mono">public.profile_members</code> yet. Open Settings to
+                copy the 1-line SQL snippet.
+              </p>
+            </div>
+            <Link
+              href="/settings"
+              className="shrink-0 rounded-lg bg-amber-500 px-2.5 py-1.5 text-[11px] font-semibold text-slate-950"
+            >
+              Open Settings
+            </Link>
+          </div>
+        </div>
+      )}
 
       {/* Cloud Sync Error Banner */}
       {activeSyncError && (
@@ -237,6 +287,13 @@ export default function TodayPage() {
           {toast}
         </div>
       )}
+
+      {/* Supabase Sign-In Modal */}
+      <SupabaseAuthModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onSuccess={(msg) => setToast(msg)}
+      />
     </div>
   );
 }
